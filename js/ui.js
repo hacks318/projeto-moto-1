@@ -1,0 +1,401 @@
+// PROJETO MOTO 1 — interface: HUD, celular, mapa, painéis e notificações
+import { POIS, JOBS, STORY, FOODS, OUTFITS, VEHICLES, PROPERTIES, CONTACTS, fmtBRL, DISTRICTS } from './data.js';
+import { clamp } from './state.js';
+
+const $ = id => document.getElementById(id);
+let APP=null;
+
+export function notify(text, type='info'){
+  const box=$('toasts'); if(!box) return;
+  const el=document.createElement('div');
+  el.className='toast '+type; el.innerHTML=text;
+  box.appendChild(el);
+  setTimeout(()=>{ el.classList.add('out'); setTimeout(()=>el.remove(),400); }, 4200);
+  while(box.children.length>5) box.firstChild.remove();
+}
+export function setPrompt(html){ const p=$('prompt'); if(!p) return; if(html){ p.innerHTML=html; p.classList.remove('hidden'); } else p.classList.add('hidden'); }
+export function showPanel(title, html){
+  $('panelTitle').textContent=title; $('panelBody').innerHTML=html; $('panel').classList.remove('hidden');
+}
+export function hidePanel(){ $('panel')?.classList.add('hidden'); }
+export function panelOpen(){ return !$('panel')?.classList.contains('hidden'); }
+export function showDialog(title, text, buttons=[]){
+  $('dialogTitle').textContent=title; $('dialogText').textContent=text;
+  const b=$('dialogBtns'); b.innerHTML='';
+  buttons.forEach(btn=>{
+    const el=document.createElement('button'); el.className='btn '+ (btn.primary?'primary':'');
+    el.textContent=btn.label; el.dataset.act=btn.act; if(btn.arg!==undefined) el.dataset.arg=btn.arg;
+    b.appendChild(el);
+  });
+  $('dialog').classList.remove('hidden');
+}
+export function hideDialog(){ $('dialog')?.classList.add('hidden'); }
+export function dialogOpen(){ return !$('dialog')?.classList.contains('hidden'); }
+
+function stars(n){ return '★'.repeat(n)+'<span class="dim">'+'★'.repeat(Math.max(0,5-n))+'</span>'; }
+
+export function updateHUD(){
+  if(!APP) return;
+  const s=APP.state.s, p=APP.player;
+  $('hudMoney').textContent = fmtBRL(s.money) + (s.bank? `  ·  🏦 ${fmtBRL(s.bank)}`:'');
+  $('hudClock').textContent = `Dia ${s.day} · ${APP.state.clock()}`;
+  const isNight = s.timeMin<360 || s.timeMin>1140;
+  $('hudWeather').textContent = isNight && s.weather==='sol' ? '🌙' : (({sol:'☀️', nublado:'☁️', chuva:'🌧️', tempestade:'⛈️'})[s.weather]||'☀️');
+  $('wantedStars').innerHTML = s.wanted>0? stars(s.wanted):'';
+  $('wantedBox').classList.toggle('hidden', !(s.wanted>0));
+  const setBar=(id,v)=>{ const el=$(id); if(el) el.style.width=clamp(v,0,100)+'%'; };
+  setBar('barHealth',s.health); setBar('barHunger',s.hunger); setBar('barThirst',s.thirst); setBar('barEnergy',s.energy);
+  // velocímetro
+  const kmh = Math.round(Math.abs(p.speedKmh||0));
+  $('speedNum').textContent=kmh;
+  const needle=$('needle'); if(needle) needle.style.transform=`rotate(${-120 + clamp(kmh/300,0,1)*240}deg)`;
+  $('gearInfo').textContent = p.inVehicle? (APP.playerVehicleEnt? APP.playerVehicleEnt.spec.name:'') : 'A pé';
+  // combustível / dano
+  if(p.inVehicle && APP.playerVehicleEnt){
+    const v=APP.playerVehicleEnt;
+    $('fuelBox').classList.remove('hidden');
+    $('fuelBar').style.width=clamp(v.fuel/Math.max(1,v.spec.tank)*100,0,100)+'%';
+    $('fuelBar').classList.toggle('low', v.fuel<v.spec.tank*0.18);
+    $('fuelText').textContent=`⛽ ${v.fuel.toFixed(1)}L · 🔧 ${Math.round(v.damage)}%`;
+    $('damageBar').style.width=clamp(v.damage,0,100)+'%';
+  } else $('fuelBox').classList.add('hidden');
+  // missão atual
+  const q=APP.quest;
+  const mt=$('missionTracker');
+  if(q){
+    mt.classList.remove('hidden');
+    $('missionTitle').textContent=q.title;
+    $('missionObj').innerHTML=q.objective||'';
+    if(q.timer!==undefined && q.timer!==null){
+      $('missionTimer').textContent = q.timer>0? `⏱ ${Math.floor(q.timer/60)}:${String(Math.floor(q.timer%60)).padStart(2,'0')}` : '⏰ ATRASADO (recompensa menor)';
+      $('missionTimer').classList.toggle('late', q.timer<=0);
+    } else $('missionTimer').textContent='';
+  } else if(s.storyIndex < STORY.length){
+    mt.classList.remove('hidden');
+    const cap=STORY[s.storyIndex];
+    $('missionTitle').textContent='📖 '+cap.cap+': '+cap.title;
+    $('missionObj').innerHTML=`Fale com <b>${cap.npc}</b> — abra o celular (P) › Missões`;
+    $('missionTimer').textContent='';
+  } else {
+    mt.classList.remove('hidden');
+    $('missionTitle').textContent='🏙️ Vida livre em Moto City';
+    $('missionObj').innerHTML='Trabalhe pelo celular (P), corra na rodovia ou explore o mapa (M).';
+    $('missionTimer').textContent='';
+  }
+  // GPS
+  const gps=$('gpsInfo');
+  if(APP.gpsTarget){
+    const d=Math.hypot(APP.gpsTarget.x-p.pos.x, APP.gpsTarget.z-p.pos.z);
+    gps.classList.remove('hidden');
+    $('gpsDist').textContent = d>=1000? (d/1000).toFixed(1)+' km' : Math.round(d)+' m';
+    $('gpsLabel').textContent = APP.gpsTarget.label||'Destino';
+    const rel = angleDelta(APP.navHeading??p.heading, Math.atan2(APP.gpsTarget.x-p.pos.x, APP.gpsTarget.z-p.pos.z));
+    const arrow=$('gpsArrow'); if(arrow) arrow.style.transform=`rotate(${rel*180/Math.PI}deg)`;
+  } else gps.classList.add('hidden');
+  // nível/xp
+  $('hudLevel').textContent=`Nv ${s.level}`;
+  $('xpBar').style.width=clamp(s.xp/APP.state.levelNeed(s.level)*100,0,100)+'%';
+}
+function angleDelta(a,b){ let d=(b-a)%(Math.PI*2); if(d>Math.PI)d-=Math.PI*2; if(d<-Math.PI)d+=Math.PI*2; return d; }
+
+export function drawMinimap(){
+  if(!APP) return;
+  const cv=$('minimap'); if(!cv||cv.offsetParent===null && cv.style.display==='none') { /* continua */ }
+  const ctx=cv.getContext('2d'); const W=cv.width,H=cv.height;
+  const p=APP.player.pos; const scale=0.35; // metros->px
+  ctx.fillStyle='#1d2b1f'; ctx.fillRect(0,0,W,H);
+  const toPx=(x,z)=>[W/2+(x-p.x)*scale, H/2+(z-p.z)*scale];
+  // quarteirões
+  ctx.fillStyle='#3d5a3a';
+  for(let x=-540;x<=540;x+=120) for(let z=-540;z<=540;z+=120){ const [px,pz]=toPx(x,z); ctx.fillRect(px-18,pz-18,36,36); }
+  // estradas
+  ctx.strokeStyle='#cfd8dc'; ctx.lineWidth=5;
+  for(let v=-540;v<=540;v+=120){ let [ax,az]=toPx(v,-600); ctx.beginPath(); ctx.moveTo(ax,az); [ax,az]=toPx(v,600); ctx.lineTo(ax,az); ctx.stroke(); }
+  for(let v=-540;v<=540;v+=120){ let [ax,az]=toPx(-600,v); ctx.beginPath(); ctx.moveTo(ax,az); [ax,az]=toPx(600,v); ctx.lineTo(ax,az); ctx.stroke(); }
+  ctx.strokeStyle='#ffca28'; ctx.lineWidth=4; ctx.strokeRect(...toPx(-548-10,-548-10), (20+1096)*scale/2*2*0.5*2, (20+1096)*scale/2*2*0.5*2);
+  // POIs próximos
+  const icons={posto:'#ff9800',oficina:'#90a4ae',motos:'#42a5f5',mercado:'#66bb6a',restaurante:'#ec407a',roupas:'#ab47bc',hospital:'#ef5350',delegacia:'#5c6bc0',banco:'#26a69a',garagem:'#ffa726',aeroporto:'#ffee58',emprego:'#26c6da'};
+  POIS.forEach(poi=>{
+    const [px,pz]=toPx(poi.x,poi.z); if(px<-10||px>W+10||pz<-10||pz>H+10) return;
+    ctx.fillStyle=icons[poi.kind]||'#fff'; ctx.beginPath(); ctx.arc(px,pz,4,0,7); ctx.fill();
+    ctx.strokeStyle='#111'; ctx.lineWidth=1; ctx.stroke();
+  });
+  // alvo GPS / quest
+  const drawTarget=(t,color)=>{
+    if(!t) return; const [px,pz]=toPx(t.x,t.z);
+    ctx.fillStyle=color; ctx.beginPath(); ctx.arc(clamp(px,8,W-8),clamp(pz,8,H-8),6,0,7); ctx.fill();
+    ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+  };
+  drawTarget(APP.gpsTarget,'#00e5ff');
+  if(APP.questMarker) drawTarget(APP.questMarker,'#ffc400');
+  // jogador (seta)
+  ctx.save(); ctx.translate(W/2,H/2); ctx.rotate(-(APP.player.heading||0)+Math.PI);
+  ctx.fillStyle='#fff'; ctx.strokeStyle='#111';
+  ctx.beginPath(); ctx.moveTo(0,-9); ctx.lineTo(6,7); ctx.lineTo(-6,7); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+  const d=DISTRICTS.find(d0=>Math.hypot(p.x-d0.x,p.z-d0.z)<d0.r && d0.r<300);
+  $('districtName').textContent = d? d.name : 'Rodovias de Moto City';
+}
+
+// ---------------- MAPA COMPLETO ----------------
+let mapView={cx:0,cz:0,scale:0.55};
+export function openMap(){
+  $('mapOverlay').classList.remove('hidden');
+  if(APP){ mapView.cx=APP.player.pos.x; mapView.cz=APP.player.pos.z; }
+  drawBigMap();
+}
+export function closeMap(){ $('mapOverlay')?.classList.add('hidden'); }
+export function mapOpen(){ return !$('mapOverlay')?.classList.contains('hidden'); }
+export function drawBigMap(){
+  if(!APP) return;
+  const cv=$('bigmap'); const ctx=cv.getContext('2d'); const W=cv.width,H=cv.height;
+  const {cx,cz,scale}=mapView;
+  const toPx=(x,z)=>[W/2+(x-cx)*scale, H/2+(z-cz)*scale];
+  ctx.fillStyle='#20361f'; ctx.fillRect(0,0,W,H);
+  // fundo por bairro
+  DISTRICTS.filter(d=>d.r<300).forEach(d=>{
+    const [px,pz]=toPx(d.x,d.z); ctx.fillStyle=d.color+'33'; ctx.beginPath(); ctx.arc(px,pz,d.r*scale,0,7); ctx.fill();
+  });
+  // água lago
+  ctx.fillStyle='#29b6f6'; const [lx,lz]=toPx(500,-470); ctx.beginPath(); ctx.ellipse(lx,lz,55*1.4*scale,55*0.75*scale,0,0,7); ctx.fill();
+  // pista aeroporto
+  ctx.fillStyle='#37474f'; const [ax,az]=toPx(360,420); ctx.fillRect(ax-180*scale,az-21*scale,360*scale,42*scale);
+  ctx.fillStyle='#fff'; ctx.fillRect(ax-170*scale,az-1.5*scale,340*scale,3*scale);
+  // estradas
+  ctx.strokeStyle='#eceff1'; ctx.lineWidth=Math.max(2,18*scale);
+  for(let v=-540;v<=540;v+=120){ const [x1,z1]=toPx(v,-600),[x2,z2]=toPx(v,600); ctx.beginPath(); ctx.moveTo(x1,z1); ctx.lineTo(x2,z2); ctx.stroke(); }
+  for(let v=-540;v<=540;v+=120){ const [x1,z1]=toPx(-600,v),[x2,z2]=toPx(600,v); ctx.beginPath(); ctx.moveTo(x1,z1); ctx.lineTo(x2,z2); ctx.stroke(); }
+  ctx.strokeStyle='#ffca28'; ctx.lineWidth=Math.max(3,27*scale); ctx.strokeRect(...toPx(-548,-548), 1096*scale, 1096*scale);
+  // túnel/ponte labels
+  ctx.font='bold 13px Arial'; ctx.fillStyle='#fff';
+  const [tx,tz]=toPx(0,-548); ctx.fillText('TÚNEL',tx-22,tz-10);
+  // casas do jogador
+  Object.keys(APP.state.s.ownedHouses||{}).concat(Object.keys(APP.state.s.rentedHouses||{})).forEach(id=>{
+    const prop=PROPERTIES.find(p=>p.id===id); if(!prop) return;
+    const [px,pz]=toPx(prop.x,prop.z); ctx.fillStyle='#00e676'; ctx.font='bold 16px Arial'; ctx.fillText('⌂',px-8,pz+5);
+  });
+  // POIs
+  const icons={posto:'⛽',oficina:'🔧',motos:'🏍️',mercado:'🛒',restaurante:'🍔',roupas:'👕',hospital:'🏥',delegacia:'👮',banco:'🏦',garagem:'🚗',aeroporto:'✈️',emprego:'💼'};
+  ctx.font='15px Arial';
+  POIS.forEach(poi=>{
+    const [px,pz]=toPx(poi.x,poi.z); if(px<-20||px>W+20||pz<-20||pz>H+20) return;
+    ctx.fillStyle='#fff'; ctx.fillText(icons[poi.kind]||'📍',px-8,pz+5);
+  });
+  // destino GPS
+  if(APP.gpsTarget){
+    const [px,pz]=toPx(APP.gpsTarget.x,APP.gpsTarget.z);
+    ctx.strokeStyle='#00e5ff'; ctx.lineWidth=3; ctx.setLineDash([8,6]);
+    const [jx,jz]=toPx(APP.player.pos.x,APP.player.pos.z);
+    ctx.beginPath(); ctx.moveTo(jx,jz); ctx.lineTo(px,pz); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle='#00e5ff'; ctx.beginPath(); ctx.arc(px,pz,9,0,7); ctx.fill();
+  }
+  if(APP.questMarker){
+    const [px,pz]=toPx(APP.questMarker.x,APP.questMarker.z);
+    ctx.fillStyle='#ffc400'; ctx.beginPath(); ctx.arc(px,pz,10,0,7); ctx.fill();
+    ctx.fillStyle='#111'; ctx.font='bold 13px Arial'; ctx.fillText('!',px-2,pz+5);
+  }
+  // jogador
+  const [jx,jz]=toPx(APP.player.pos.x,APP.player.pos.z);
+  ctx.save(); ctx.translate(jx,jz); ctx.rotate(-(APP.player.heading||0)+Math.PI);
+  ctx.fillStyle='#fff'; ctx.strokeStyle='#111'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(0,-13); ctx.lineTo(9,10); ctx.lineTo(-9,10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  ctx.fillStyle='#fff'; ctx.font='bold 12px Arial'; ctx.fillText('N',W-30,22);
+  $('mapInfo').textContent = `Você está em ${$('districtName')?.textContent||''} · clique no mapa para marcar o GPS · roda do mouse = zoom · M fecha`;
+}
+export function mapWheel(e){
+  e.preventDefault();
+  mapView.scale=clamp(mapView.scale*(e.deltaY<0?1.15:0.87),0.12,2.2); drawBigMap();
+}
+export function mapClick(e){
+  if(!APP) return;
+  const cv=$('bigmap'); const r=cv.getBoundingClientRect();
+  const px=(e.clientX-r.left)*cv.width/r.width, pz=(e.clientY-r.top)*cv.height/r.height;
+  const x=mapView.cx+(px-cv.width/2)/mapView.scale;
+  const z=mapView.cz+(pz-cv.height/2)/mapView.scale;
+  // snap numa via próxima
+  const snap=v=>{ let best=v,bd=1e9; for(let a=-540;a<=540;a+=120){ const d=Math.abs(a-v); if(d<bd){bd=d;best=a;} } return bd<40?best:v; };
+  const gx=clamp(snap(x),-590,590), gz=clamp(snap(z),-590,590);
+  APP.setGPS({x:gx,z:gz},'Destino marcado');
+  notify(`📍 GPS marcado — ${Math.round(Math.hypot(gx-APP.player.pos.x,gz-APP.player.pos.z))} m`);
+  drawBigMap();
+}
+
+// ---------------- CELULAR ----------------
+let phoneApp='home';
+export function phoneOpen(){ return !$('phone')?.classList.contains('hidden'); }
+export function openPhone(app='home'){ $('phone').classList.remove('hidden'); renderPhone(app); }
+export function closePhone(){ $('phone')?.classList.add('hidden'); }
+export function togglePhone(force){ if(force===true||(force===undefined&&!phoneOpen())) openPhone(phoneApp); else closePhone(); }
+
+const PHONE_APPS=[
+  {id:'banco',icon:'🏦',label:'Banco',color:'#00897b'},
+  {id:'contatos',icon:'👥',label:'Contatos',color:'#5e35b1'},
+  {id:'mensagens',icon:'💬',label:'Mensagens',color:'#fb8c00',badge:()=>APP?.state.s.messages.filter(m=>!m.read).length||0},
+  {id:'gps',icon:'🗺️',label:'GPS',color:'#1e88e5'},
+  {id:'empregos',icon:'💼',label:'Empregos',color:'#43a047'},
+  {id:'missoes',icon:'🎯',label:'Missões',color:'#e53935'},
+  {id:'loja',icon:'🛍️',label:'Loja',color:'#8e24aa'},
+  {id:'multas',icon:'🧾',label:'Multas',color:'#fb8c00'},
+  {id:'emergencia',icon:'🚨',label:'Emergência',color:'#d32f2f'},
+  {id:'noticias',icon:'📰',label:'Notícias',color:'#00acc1'},
+  {id:'radio',icon:'📻',label:'Rádio',color:'#7cb342'},
+  {id:'config',icon:'⚙️',label:'Ajustes',color:'#546e7a'},
+];
+function phoneHeader(title){
+  return `<div class="ph-head"><button class="ph-back" data-act="phone-home">‹</button><span>${title}</span><span>${APP.state.clock()}</span></div>`;
+}
+export function renderPhone(appId){
+  if(!APP) return; phoneApp=appId||'home';
+  const body=$('phoneBody'); const s=APP.state.s;
+  const head=$('phoneStatus');
+  head.innerHTML=`<span>${APP.state.clock()} · Dia ${s.day}</span><span>📶 🔋 ${Math.round(s.energy)}%</span>`;
+  if(phoneApp==='home'){
+    body.innerHTML=`<div class="ph-grid">${PHONE_APPS.map(a=>{
+      const b=a.badge?a.badge():0;
+      return `<button class="ph-app" data-act="phone-open" data-arg="${a.id}"><span class="ph-ico" style="background:${a.color}">${a.icon}${b?`<i class="ph-badge">${b}</i>`:''}</span><span>${a.label}</span></button>`;
+    }).join('')}</div>
+    <div class="ph-widget"><b>🚗 ${APP.player.inVehicle&&APP.playerVehicleEnt?APP.playerVehicleEnt.spec.name:'A pé'}</b> · ${fmtBRL(s.money)}<br><small>${APP.quest?APP.quest.objective:'Sem trabalho ativo — pegue um bico!'} </small></div>`;
+    return;
+  }
+  let html=phoneHeader(PHONE_APPS.find(a=>a.id===phoneApp)?.label||'App');
+  if(phoneApp==='banco'){
+    const debt=s.debt||0;
+    html+=`<div class="ph-card"><h3>Banco Moto1</h3>
+      <p>💵 Conta: <b>${fmtBRL(s.money)}</b></p><p>🏦 Poupança (+juros/dia): <b>${fmtBRL(s.bank)}</b></p>
+      ${debt?`<p class="warn">💸 Empréstimo: ${fmtBRL(debt)} (${fmtBRL(debt*0.12)}/dia de juros)</p>`:''}
+      <div class="row wrap">
+        <button class="btn sm" data-act="bank-deposit" data-arg="500">Depositar 500</button>
+        <button class="btn sm" data-act="bank-deposit" data-arg="2000">Depositar 2k</button>
+        <button class="btn sm" data-act="bank-withdraw" data-arg="500">Sacar 500</button>
+        <button class="btn sm" data-act="bank-withdraw" data-arg="2000">Sacar 2k</button>
+        <button class="btn sm" data-act="bank-loan" data-arg="5000">Empréstimo +5k</button>
+        ${debt?`<button class="btn sm primary" data-act="bank-payloan">Pagar empréstimo</button>`:''}
+      </div><p class="hint">Transferência: use Depositar/Sacar entre conta e poupança. A poupança rende 1% ao amanhecer.</p></div>`;
+  }
+  if(phoneApp==='contatos'){
+    html+=`<div class="ph-list">${CONTACTS.map(c=>`<div class="ph-item"><div><b>${c.name}</b><small>${c.role} · ${c.phone}</small></div><button class="btn sm" data-act="contact-call" data-arg="${c.name}">Ligar</button></div>`).join('')}</div>`;
+  }
+  if(phoneApp==='mensagens'){
+    const msgs=[...s.messages].reverse();
+    s.messages.forEach(m=>m.read=true); setBadge();
+    html+=`<div class="ph-list">${msgs.map(m=>`<div class="ph-msg"><b>${m.from}</b> <small>${m.time||''}</small><p>${m.text}</p></div>`).join('')||'<p class="ph-empty">Nenhuma mensagem.</p>'}</div>`;
+    if(s.storyIndex<STORY.length && !APP.quest){
+      const cap=STORY[s.storyIndex];
+      html+=`<div class="ph-card accent"><b>📖 ${cap.cap}: ${cap.title}</b><p>${cap.text}</p><button class="btn primary" data-act="story-start">Aceitar missão</button></div>`;
+    }
+  }
+  if(phoneApp==='gps'){
+    html+=`<div class="ph-list"><div class="ph-card"><b>📍 Destino atual:</b> ${APP.gpsTarget? `${APP.gpsTarget.label} (${Math.round(Math.hypot(APP.gpsTarget.x-APP.player.pos.x,APP.gpsTarget.z-APP.player.pos.z))} m)`:'nenhum'} <button class="btn sm danger" data-act="gps-clear">Limpar</button></div>`;
+    POIS.forEach(p=>{ html+=`<div class="ph-item"><div><b>${p.name}</b><small>${p.desc} · ${Math.round(Math.hypot(p.x-APP.player.pos.x,p.z-APP.player.pos.z))} m</small></div><button class="btn sm" data-act="gps-set" data-arg="${p.id}">Ir</button></div>`; });
+    html+=`</div>`;
+  }
+  if(phoneApp==='empregos'){
+    html+=`<div class="ph-list">${JOBS.map(j=>{
+      const lvl=s.jobLevels[j.id]||0, done=s.jobDone[j.id]||0;
+      return `<div class="ph-item"><div><b>${j.name}</b><small>${j.desc}<br>📍 ${j.place} · Nv ${lvl} · ${done} serviços · base ${fmtBRL(j.base*lvlFactor(lvl))}</small></div><button class="btn sm primary" data-act="job-start" data-arg="${j.id}">Trabalhar</button></div>`;
+    }).join('')}</div>`;
+  }
+  if(phoneApp==='missoes'){
+    const cap = s.storyIndex<STORY.length? STORY[s.storyIndex]:null;
+    html+=`<div class="ph-card"><h3>🎯 Missões</h3>
+      ${APP.quest? `<p><b>${APP.quest.title}</b></p><p>${APP.quest.objective}</p><button class="btn danger" data-act="quest-cancel">Cancelar trabalho</button>` : '<p>Nenhum trabalho ativo.</p>'}
+      ${cap? `<hr><b>📖 Campanha — ${cap.cap}: ${cap.title}</b><p><i>${cap.npc}</i>: “${cap.text}”</p><p>Recompensa: ${fmtBRL(cap.reward)} + ${cap.xp} XP</p><button class="btn primary" data-act="story-start">Aceitar capítulo</button>`:'<hr><p>🏆 Campanha concluída! Continue trabalhando e correndo.</p>'}
+      <hr><b>🏁 Corrida na rodovia</b><p>16 checkpoints no anel rodoviário contra 3 pilotos.</p><button class="btn" data-act="race-start">Iniciar corrida</button>
+      <hr><b>🏠 Imóveis</b>${PROPERTIES.map(p=>{ const owned=s.ownedHouses[p.id], rented=s.rentedHouses[p.id];
+        return `<div class="ph-item"><div><b>${p.name}</b><small>${p.kind} · comprar ${fmtBRL(p.price)} · alugar ${fmtBRL(p.rent)}/dia · garagem ${p.garage}</small></div>${owned?`<button class="btn sm" data-act="house-goto" data-arg="${p.id}">Ir / Entrar</button>`:rented?`<button class="btn sm" data-act="house-goto" data-arg="${p.id}">Ir / Entrar</button>`:`<button class="btn sm" data-act="house-info" data-arg="${p.id}">Ver</button>`}</div>`;}).join('')}
+    </div>`;
+  }
+  if(phoneApp==='loja'){
+    html+=`<div class="ph-card"><h3>🛍️ Lojas da cidade (vá até o local)</h3>${POIS.filter(p=>['motos','roupas','mercado','restaurante','oficina','posto'].includes(p.kind)).map(p=>`<div class="ph-item"><div><b>${p.name}</b><small>${p.desc}</small></div><button class="btn sm" data-act="gps-set" data-arg="${p.id}">GPS</button></div>`).join('')}</div>`;
+  }
+  if(phoneApp==='multas'){
+    const un=s.fines.filter(f=>!f.paid); const total=un.reduce((a,f)=>a+f.amount,0);
+    html+=`<div class="ph-card"><h3>🧾 Histórico de multas</h3>${un.length?`<p class="warn">${un.length} pendentes · total ${fmtBRL(total)}</p><button class="btn primary" data-act="fines-pay">Pagar tudo (${fmtBRL(total)})</button>`:'<p>✅ Nenhuma multa pendente. Cidadão exemplar!</p>'}
+    <div class="ph-list">${s.fines.slice(0,15).map(f=>`<div class="ph-item"><div><b>${f.label}</b><small>Dia ${f.day} às ${f.time} · ${f.paid?'paga ✅':fmtBRL(f.amount)}</small></div></div>`).join('')}</div></div>`;
+  }
+  if(phoneApp==='emergencia'){
+    html+=`<div class="ph-card"><h3>🚨 Chamadas de emergência</h3>
+      <button class="btn danger block" data-act="emerg-police">👮 Polícia — se entregar / pedir ajuda</button>
+      <button class="btn block" data-act="emerg-samu">🚑 SAMU — atendimento (R$ 150)</button>
+      <button class="btn block" data-act="emerg-mechanic">🔧 Mecânico 24h — guincho + reparo (R$ 300)</button>
+      <button class="btn block" data-act="emerg-fuel">⛽ Guincho de combustível (R$ 200)</button>
+      <p class="hint">A polícia também patrulha a cidade — infrações geram multas e procurado.</p></div>`;
+  }
+  if(phoneApp==='noticias'){
+    const news=APP.getNews?APP.getNews():[];
+    html+=`<div class="ph-list"><h3 class="ph-h">📰 Moto1 News — ao vivo</h3>${news.map(n=>`<div class="ph-msg"><b>${n.t}</b><p>${n.text}</p></div>`).join('')}</div>`;
+  }
+  if(phoneApp==='radio'){
+    const stations=[['pop','🎵 Pop Hits'],['rock','🎸 Rock & Motor'],['sertanejo','🤠 Sertanejo Universitário'],['jazz','🎷 Jazz Night'],['noticias','🎙️ Moto1 Notícias']];
+    html+=`<div class="ph-card"><h3>📻 Rádio do veículo</h3>${stations.map(([id,label])=>`<button class="btn block ${s.settings.radio===id?'primary':''}" data-act="radio-set" data-arg="${id}">${label} ${s.settings.radio===id?'▶':''}</button>`).join('')}
+    <button class="btn block" data-act="radio-toggle">${s.settings.music?'🔊 Música ligada':'🔇 Música desligada'}</button>
+    <p class="hint">O rádio toca dentro dos veículos. Tecla H = buzina.</p></div>`;
+  }
+  if(phoneApp==='config'){
+    html+=`<div class="ph-card"><h3>⚙️ Configurações</h3>
+      <label>Volume <input type="range" min="0" max="100" value="${Math.round((s.settings.volume??0.7)*100)}" data-set="volume"></label>
+      <label>Qualidade gráfica <select data-set="quality"><option ${s.settings.quality==='alta'?'selected':''} value="alta">Alta</option><option ${s.settings.quality==='media'?'selected':''} value="media">Média</option><option ${s.settings.quality==='baixa'?'selected':''} value="baixa">Baixa</option></select></label>
+      <label>Clima <select data-set="weather"><option value="auto">Automático</option><option ${s.weather==='sol'?'selected':''} value="sol">Ensolarado</option><option ${s.weather==='nublado'?'selected':''} value="nublado">Nublado</option><option ${s.weather==='chuva'?'selected':''} value="chuva">Chuva</option><option ${s.weather==='tempestade'?'selected':''} value="tempestade">Tempestade</option></select></label>
+      <button class="btn primary block" data-act="save-now">💾 Salvar agora</button>
+      <button class="btn block" data-act="help-open">🎮 Controles</button>
+      <button class="btn danger block" data-act="reset-save">🗑️ Apagar salvamento e recomeçar</button>
+      <p class="hint">Salvamento automático a cada 15s e ao fechar menus importantes.</p></div>`;
+  }
+  body.innerHTML=html;
+  body.querySelectorAll('[data-set]').forEach(el=>{
+    el.addEventListener('change',()=>{ APP.onSetting?.(el.dataset.set, el.value); renderPhone(phoneApp); });
+  });
+}
+function lvlFactor(l){ return 1+(l||0)*0.25; }
+
+export function setBadge(){
+  const n=APP?.state.s.messages.filter(m=>!m.read).length||0;
+  const b=$('phoneBadge'); if(b){ b.textContent=n; b.classList.toggle('hidden',!n); }
+}
+
+export function initUI(app){
+  APP=app;
+  document.addEventListener('click', e=>{
+    const el=e.target.closest('[data-act]');
+    if(!el) return;
+    const act=el.dataset.act, arg=el.dataset.arg;
+    APP.audio?.click();
+    if(act==='phone-open'){ renderPhone(arg); return; }
+    if(act==='phone-home'){ renderPhone('home'); return; }
+    APP.onUIAction?.(act, arg, el);
+    if(['bank-deposit','bank-withdraw','bank-loan','bank-payloan','fines-pay','job-start','story-start','race-start','quest-cancel','gps-set','gps-clear','radio-set','radio-toggle','emerg-police','emerg-samu','emerg-mechanic','emerg-fuel','contact-call','house-goto','house-info','save-now'].includes(act)){
+      setTimeout(()=>{ if(phoneOpen()) renderPhone(phoneApp); },50);
+    }
+  });
+  $('btnPhone')?.addEventListener('click',()=>togglePhone());
+  $('phoneClose')?.addEventListener('click',()=>closePhone());
+  $('btnMap')?.addEventListener('click',()=>{ mapOpen()?closeMap():(openMap(),APP.audio?.click()); });
+  $('btnHelpHud')?.addEventListener('click',()=>$('helpOverlay')?.classList.toggle('hidden'));
+  $('bigmap')?.addEventListener('wheel', mapWheel, {passive:false});
+  $('bigmap')?.addEventListener('click', mapClick);
+  $('mapClose')?.addEventListener('click',()=>closeMap());
+  $('panelClose')?.addEventListener('click',()=>{ hidePanel(); APP.audio?.click(); });
+  // toques
+  document.querySelectorAll('[data-touch]').forEach(el=>{
+    el.addEventListener('pointerdown', e=>{ e.preventDefault(); APP.touch?.(el.dataset.touch,true); });
+    el.addEventListener('pointerup', ()=>APP.touch?.(el.dataset.touch,false));
+    el.addEventListener('pointerleave', ()=>APP.touch?.(el.dataset.touch,false));
+    el.addEventListener('pointercancel', ()=>APP.touch?.(el.dataset.touch,false));
+  });
+  const joy=$('joyBase'), knob=$('joyKnob');
+  if(joy){
+    let active=null;
+    joy.addEventListener('pointerdown', e=>{ active=e.pointerId; joy.setPointerCapture(active); move(e); });
+    joy.addEventListener('pointermove', e=>{ if(active===e.pointerId) move(e); });
+    const end=()=>{ active=null; knob.style.transform='translate(-50%,-50%)'; APP.touchJoy?.(0,0); };
+    joy.addEventListener('pointerup',end); joy.addEventListener('pointercancel',end);
+    function move(e){
+      const r=joy.getBoundingClientRect(); const cx=r.left+r.width/2, cy=r.top+r.height/2;
+      let dx=(e.clientX-cx)/(r.width/2), dy=(e.clientY-cy)/(r.height/2);
+      const m=Math.hypot(dx,dy); if(m>1){dx/=m;dy/=m;}
+      knob.style.transform=`translate(calc(-50% + ${dx*34}px), calc(-50% + ${dy*34}px))`;
+      APP.touchJoy?.(dx,dy);
+    }
+  }
+  updateHUD();
+}

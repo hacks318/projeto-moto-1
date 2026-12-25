@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PROJETO MOTO 1 — Simulador de Vida em Mundo Aberto</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏍️</text></svg>">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1026">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="gameCanvas"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="hudTopLeft">
+    <div id="districtName">Moto City</div>
+    <canvas id="minimap" width="190" height="190"></canvas>
+    <div id="hudLevelBox"><span id="hudLevel">Nv 1</span><div class="miniBar"><div id="xpBar"></div></div></div>
+  </div>
+  <div id="hudTopRight">
+    <div id="hudClock">Dia 1 · 08:00</div>
+    <div id="hudWeather">☀️</div>
+    <div id="hudMoney">R$ 0</div>
+    <div id="wantedBox" class="hidden">Procurado <span id="wantedStars"></span></div>
+    <div id="needs">
+      <div class="needRow"><span>❤️</span><div class="bar"><div id="barHealth"></div></div></div>
+      <div class="needRow"><span>🍔</span><div class="bar"><div id="barHunger"></div></div></div>
+      <div class="needRow"><span>💧</span><div class="bar"><div id="barThirst"></div></div></div>
+      <div class="needRow"><span>⚡</span><div class="bar"><div id="barEnergy"></div></div></div>
+    </div>
+  </div>
+  <div id="missionTracker">
+    <div id="missionTitle">Carregando...</div>
+    <div id="missionObj"></div>
+    <div id="missionTimer"></div>
+  </div>
+  <div id="gpsInfo" class="hidden">
+    <div id="gpsArrow">⬆</div>
+    <div><div id="gpsLabel">Destino</div><div id="gpsDist">0 m</div></div>
+  </div>
+  <div id="fuelBox" class="hidden">
+    <div id="fuelText">⛽ —</div>
+    <div class="bar big"><div id="fuelBar"></div></div>
+    <div class="bar big dmg"><div id="damageBar"></div></div>
+  </div>
+  <div id="speedo">
+    <div id="needle"></div>
+    <div id="speedNum">0</div>
+    <div id="speedUnit">km/h</div>
+    <div id="gearInfo">A pé</div>
+  </div>
+  <div id="hudButtons">
+    <button id="btnPhone" class="hudBtn">📱<span id="phoneBadge" class="hidden">0</span></button>
+    <button id="btnMap" class="hudBtn">🗺️</button>
+    <button id="btnHelpHud" class="hudBtn">🎮</button>
+  </div>
+  <div id="prompt" class="hidden"></div>
+  <div id="bustWarn" class="hidden">🚔 POLÍCIA TE PEGOU! Fique parado e a abordagem vai acontecer... <b>FOGE!</b></div>
+</div>
+
+<div id="toasts"></div>
+
+<!-- Diálogo -->
+<div id="dialog" class="hidden">
+  <div id="dialogTitle"></div>
+  <div id="dialogText"></div>
+  <div id="dialogBtns"></div>
+</div>
+
+<!-- Painel de loja/serviço -->
+<div id="panel" class="hidden">
+  <div id="panelHead"><span id="panelTitle">Loja</span><button id="panelClose">✕</button></div>
+  <div id="panelBody"></div>
+</div>
+
+<!-- Celular -->
+<div id="phone" class="hidden">
+  <div class="phone-notch"></div>
+  <div id="phoneStatus"></div>
+  <div id="phoneBody"></div>
+  <button id="phoneClose" title="Fechar (P)">—</button>
+</div>
+
+<!-- Mapa -->
+<div id="mapOverlay" class="hidden">
+  <div id="mapHead"><span>🗺️ MAPA DE MOTO CITY</span><button id="mapClose">✕ <small>(M)</small></button></div>
+  <canvas id="bigmap" width="980" height="620"></canvas>
+  <div id="mapInfo"></div>
+  <div id="mapLegend">⛽ Posto · 🔧 Oficina · 🏍️ Veículos · 🛒 Mercado · 🍔 Restaurante · 👕 Roupas · 🏥 Hospital · 👮 Polícia · 🏦 Banco · 🚗 Garagem · ✈️ Aeroporto · 💼 Emprego · ⌂ Sua casa</div>
+</div>
+
+<!-- Ajuda / controles -->
+<div id="helpOverlay" class="hidden centerCard">
+  <h2>🎮 Controles</h2>
+  <table>
+    <tr><td><b>W A S D</b> / Setas</td><td>Mover / dirigir / pilotar</td></tr>
+    <tr><td><b>Espaço</b></td><td>Freio / freio de mão</td></tr>
+    <tr><td><b>Shift</b></td><td>Correr (a pé) · nitro (veículo)</td></tr>
+    <tr><td><b>E</b></td><td>Interagir · entrar/sair de veículo · pegar entregas</td></tr>
+    <tr><td><b>P</b></td><td>Celular (banco, empregos, missões...)</td></tr>
+    <tr><td><b>M</b></td><td>Mapa completo + GPS</td></tr>
+    <tr><td><b>H</b> / <b>R</b> / <b>L</b></td><td>Buzina · estação de rádio · faróis</td></tr>
+    <tr><td><b>C</b></td><td>Alternar distância da câmera</td></tr>
+    <tr><td><b>Mouse</b></td><td>Arrastar = câmera · roda = zoom</td></tr>
+    <tr><td><b>Esc</b></td><td>Fechar telas / pausar</td></tr>
+  </table>
+  <p class="hint">📱 No celular: use o joystick e os botões na tela.</p>
+  <button class="btn primary" onclick="document.getElementById('helpOverlay').classList.add('hidden')">Fechar</button>
+</div>
+
+<!-- Touch -->
+<div id="touchControls" class="hidden">
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <div id="touchBtns">
+    <button data-touch="interact" class="tBtn big">E</button>
+    <button data-touch="accel" class="tBtn">▲</button>
+    <button data-touch="brake" class="tBtn">▼</button>
+    <button data-touch="horn" class="tBtn">📣</button>
+    <button data-touch="camera" class="tBtn">🎥</button>
+  </div>
+</div>
+
+<!-- Menu inicial -->
+<div id="startScreen">
+  <div class="startCard">
+    <div class="logo">🏍️</div>
+    <h1>PROJETO <span>MOTO 1</span></h1>
+    <p class="tag">Simulador de vida em mundo aberto — motos, empregos, polícia, cidade viva.</p>
+    <div class="startBtns">
+      <button id="btnPlay" class="btn primary bigBtn">▶ Jogar</button>
+      <button id="btnContinue" class="btn bigBtn hidden">💾 Continuar salvamento</button>
+      <button id="btnHow" class="btn bigBtn">🎮 Como jogar</button>
+      <a class="btn bigBtn" href="index.html">🌐 Site / Baixar App</a>
+    </div>
+    <p class="hint" id="saveInfo"></p>
+    <p class="hint">Progresso salvo automaticamente no navegador (localStorage).</p>
+  </div>
+</div>
+
+<!-- Pausa -->
+<div id="pauseOverlay" class="hidden centerCard">
+  <h2>⏸️ Pausado</h2>
+  <button class="btn primary block" id="btnResume">Continuar</button>
+  <button class="btn block" id="btnSavePause">💾 Salvar agora</button>
+  <button class="btn block" id="btnHelpPause">🎮 Controles</button>
+  <button class="btn danger block" id="btnResetPause">🗑️ Recomeçar (apagar save)</button>
+  <button class="btn block" onclick="location.href='index.html'">🌐 Ir ao site</button>
+</div>
+
+<script>
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

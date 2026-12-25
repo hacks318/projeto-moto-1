@@ -1,0 +1,6 @@
+node_modules/
+tools/
+*.log
+android-app/build/
+android-app/debug.keystore
+downloads/*.zip

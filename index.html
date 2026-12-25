@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PROJETO MOTO 1 — Baixar APK e Jogar | Simulador de Vida em Mundo Aberto</title>
+<meta name="description" content="Baixe o APK do PROJETO MOTO 1 ou jogue agora no navegador: mundo aberto com motos, carros realistas nas rodovias, polícia, empregos, missões, celular com apps e cidade viva.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1026">
+<link rel="icon" href="icons/icon.svg">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;background:#070d1f;color:#eaf2fb;overflow-x:hidden}
+  a{color:inherit}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+  /* ---------- HERO ---------- */
+  header.hero{position:relative;min-height:92vh;display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(180deg,#0b1e3f 0%,#123a5e 42%,#2b5d8a 62%,#0a1428 100%)}
+  #heroCanvas{position:absolute;inset:0;width:100%;height:100%}
+  .heroShade{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,transparent 40%,rgba(4,8,20,.55) 100%),linear-gradient(180deg,rgba(4,8,20,.25),transparent 35%,transparent 60%,#070d1f 98%);pointer-events:none}
+  nav.top{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:18px 0}
+  .brand{display:flex;align-items:center;gap:12px;font-weight:900;letter-spacing:1px;font-size:19px}
+  .brand .ico{width:44px;height:44px;border-radius:12px;background:linear-gradient(145deg,#ff9800,#f44336);display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:0 8px 22px rgba(255,120,0,.45)}
+  .brand span{color:#ffb74d}
+  .navLinks{display:flex;gap:10px;align-items:center}
+  .navLinks a{text-decoration:none;font-weight:700;font-size:14.5px;padding:9px 15px;border-radius:20px}
+  .navLinks a.ghost{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3)}
+  .navLinks a.cta{background:linear-gradient(180deg,#ffa726,#fb8c00);color:#1a0e00;box-shadow:0 8px 22px rgba(255,150,0,.4)}
+  .heroMid{position:relative;z-index:2;flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:30px 18px 90px}
+  .badge{background:rgba(255,152,0,.16);border:1px solid #ffa726;color:#ffb74d;padding:7px 18px;border-radius:30px;font-weight:800;font-size:13px;letter-spacing:2px;text-transform:uppercase}
+  h1.logo{font-size:clamp(44px,9vw,104px);font-weight:900;letter-spacing:2px;line-height:1.02;text-shadow:0 8px 40px rgba(0,0,0,.75),0 3px 0 #7a3c00;margin-top:18px}
+  h1.logo .moto{background:linear-gradient(180deg,#ffd54f,#ff9800 55%,#f4511e);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{max-width:760px;font-size:clamp(16px,2.3vw,21px);line-height:1.55;color:#d5e6f8;margin-top:16px;text-shadow:0 2px 10px #000}
+  .heroBtns{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin-top:28px}
+  .btn{display:inline-flex;align-items:center;gap:10px;text-decoration:none;border:none;cursor:pointer;font-weight:800;font-size:17px;padding:15px 30px;border-radius:16px;transition:.18s;font-family:inherit}
+  .btn.primary{background:linear-gradient(180deg,#ffb62e,#fb8c00);color:#1c0f00;box-shadow:0 14px 34px rgba(255,140,0,.45)}
+  .btn.primary:hover{transform:translateY(-3px) scale(1.02)}
+  .btn.secondary{background:rgba(10,25,48,.75);color:#fff;border:2px solid rgba(255,255,255,.5);backdrop-filter:blur(4px)}
+  .btn.secondary:hover{border-color:#ffb74d;color:#ffb74d}
+  .btn.small{padding:10px 18px;font-size:14.5px;border-radius:12px}
+  .btn:disabled{opacity:.6;cursor:wait}
+  .chips{display:flex;gap:9px;flex-wrap:wrap;justify-content:center;margin-top:24px}
+  .chip{background:rgba(6,14,30,.72);border:1px solid rgba(255,255,255,.25);padding:7px 15px;border-radius:20px;font-size:13.5px;font-weight:700}
+  .chip b{color:#ffb74d}
+  .scrollHint{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:3;color:#bcd3ee;font-size:13px;animation:bob 1.6s infinite;text-align:center}
+  @keyframes bob{50%{transform:translate(-50%,7px)}}
+  /* ---------- SEÇÕES ---------- */
+  section{padding:76px 0}
+  .secTitle{font-size:clamp(28px,4.5vw,44px);font-weight:900;text-align:center}
+  .secTitle span{color:#ffb74d}
+  .secSub{text-align:center;color:#9db8d6;max-width:740px;margin:12px auto 0;line-height:1.6;font-size:16.5px}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;margin-top:42px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:44px;align-items:center;margin-top:30px}
+  .card{background:linear-gradient(180deg,#10203c,#0b172c);border:1px solid #22385e;border-radius:20px;padding:26px;box-shadow:0 14px 36px rgba(0,0,0,.4)}
+  .card .ico{font-size:40px;margin-bottom:12px}
+  .card h3{font-size:20px;margin-bottom:9px}
+  .card p,.card li{color:#a9c2de;line-height:1.6;font-size:15px}
+  .card ul{margin-left:18px}
+  .price{color:#7dff9a;font-weight:800}
+  table.veh{width:100%;border-collapse:collapse;margin-top:16px;font-size:14.5px}
+  table.veh th,table.veh td{padding:9px 10px;border-bottom:1px solid #1e3357;text-align:left}
+  table.veh th{color:#ffb74d}
+  /* celular demo */
+  .phoneDemo{width:300px;margin:0 auto;background:linear-gradient(180deg,#131c2e,#0a111f);border-radius:40px;border:3px solid #3b4c63;padding:14px 14px 26px;box-shadow:0 30px 70px rgba(0,0,0,.65);position:relative}
+  .phoneDemo:before{content:'';position:absolute;top:8px;left:50%;transform:translateX(-50%);width:96px;height:20px;background:#000;border-radius:11px}
+  .phStatus{display:flex;justify-content:space-between;font-size:11.5px;color:#9db8d6;padding:26px 6px 10px}
+  .phScreen{min-height:300px}
+  .phGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px 6px;padding:10px 2px}
+  .phApp{background:none;border:none;color:#eaf2fb;font-size:10.5px;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-family:inherit}
+  .phIco{width:46px;height:46px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:22px;transition:.15s;position:relative}
+  .phApp:hover .phIco,.phApp.active .phIco{transform:scale(1.12);box-shadow:0 0 0 2px #ffb74d}
+  .phBadge{position:absolute;top:-6px;right:-6px;background:#e53935;color:#fff;font-size:10px;font-weight:800;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center}
+  .phPanel{background:rgba(255,255,255,.07);border-radius:14px;padding:13px;font-size:13px;line-height:1.55;margin-top:8px}
+  .phPanel b{color:#ffb74d}
+  .phPanel .row{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.06);border-radius:10px;padding:8px 10px;margin:7px 0}
+  .phPanel button{background:#fb8c00;border:none;color:#1c0f00;font-weight:800;border-radius:8px;padding:6px 11px;cursor:pointer;font-size:12px}
+  .phBack{background:none;border:none;color:#ffb74d;font-weight:800;cursor:pointer;font-size:13px;margin-bottom:6px;font-family:inherit}
+  /* shots */
+  .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:40px}
+  .shots figure{border-radius:18px;overflow:hidden;border:1px solid #22385e;background:#0b172c}
+  .shots img{width:100%;display:block;aspect-ratio:16/10;object-fit:cover}
+  .shots figcaption{padding:13px 17px;font-weight:700;font-size:14.5px}
+  .shots figcaption small{display:block;color:#8fa9c9;font-weight:400;margin-top:3px;line-height:1.45}
+  /* download */
+  #download{background:radial-gradient(ellipse at 50% 0%,#17365f,#070d1f 70%)}
+  .dlGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px;margin-top:42px}
+  .dlCard{position:relative}
+  .dlCard.hot{border:2px solid #ffa726;box-shadow:0 20px 50px rgba(255,140,0,.22)}
+  .dlTag{position:absolute;top:-13px;right:18px;background:#fb8c00;color:#1c0f00;font-weight:900;font-size:12px;padding:5px 13px;border-radius:20px;letter-spacing:1px}
+  .dlCard .btn{width:100%;justify-content:center;margin-top:16px}
+  .steps{margin:22px 0 0 18px;color:#a9c2de;line-height:1.8;font-size:14.5px}
+  #genLog{display:none;margin-top:18px;background:#050b18;border:1px solid #22385e;border-radius:14px;padding:16px;font-family:Consolas,monospace;font-size:13px;line-height:1.75;color:#8be89a;max-height:230px;overflow-y:auto;white-space:pre-line}
+  .progressWrap{display:none;height:12px;background:#16283f;border-radius:8px;overflow:hidden;margin-top:14px}
+  #genBar{height:100%;width:0%;background:linear-gradient(90deg,#fb8c00,#ffd54f);transition:width .3s}
+  .reqList{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:26px}
+  .req{background:rgba(255,255,255,.05);border:1px solid #22385e;border-radius:14px;padding:16px 18px;font-size:14.5px;line-height:1.55}
+  .req b{color:#ffb74d}
+  table.keys{width:100%;border-collapse:collapse;margin-top:18px;font-size:15px}
+  table.keys td{padding:9px 12px;border-bottom:1px solid #1c2f50}
+  table.keys td:first-child{color:#ffb74d;font-weight:800;white-space:nowrap;width:190px}
+  footer{padding:44px 0 54px;text-align:center;color:#7d97b5;font-size:14px;border-top:1px solid #16283f;line-height:1.8}
+  @media(max-width:820px){ .grid2{grid-template-columns:1fr} .navLinks a.ghost{display:none} }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <canvas id="heroCanvas"></canvas>
+  <div class="heroShade"></div>
+  <div class="wrap" style="position:relative;z-index:3">
+    <nav class="top">
+      <div class="brand"><span class="ico">🏍️</span> PROJETO <span>MOTO 1</span></div>
+      <div class="navLinks">
+        <a class="ghost" href="#sistemas">Sistemas</a>
+        <a class="ghost" href="#celular">Celular</a>
+        <a class="ghost" href="#como-jogar">Como jogar</a>
+        <a class="cta" href="#download">⬇ Baixar APK</a>
+      </div>
+    </nav>
+  </div>
+  <div class="heroMid">
+    <span class="badge">🌎 Mundo aberto • Vida real • Motos &amp; Rodovias</span>
+    <h1 class="logo">PROJETO <span class="moto">MOTO 1</span></h1>
+    <p class="sub">Um simulador de vida completo em Moto City: pilote motos e carros realistas pelas
+      rodovias e ruas da cidade, trabalhe de motoboy a policial, fuja da polícia, compre sua casa,
+      monte sua garagem e construa sua história — tudo pelo celular dentro do jogo.</p>
+    <div class="heroBtns">
+      <a class="btn primary" href="#download">📱 Baixar o APP (APK)</a>
+      <a class="btn secondary" href="game.html">▶ Jogar agora no navegador</a>
+    </div>
+    <div class="chips">
+      <span class="chip">🏙️ <b>8 bairros</b> + rodovias</span>
+      <span class="chip">🏍️ <b>12 veículos</b></span>
+      <span class="chip">👮 Polícia e perseguições</span>
+      <span class="chip">💼 <b>10 empregos</b></span>
+      <span class="chip">🎯 Campanha em <b>8 capítulos</b></span>
+      <span class="chip">📱 Celular com apps</span>
+      <span class="chip">💾 Save automático</span>
+    </div>
+  </div>
+  <div class="scrollHint">▼ role para ver o jogo ▼</div>
+</header>
+
+<!-- ============ SISTEMAS ============ -->
+<section id="sistemas">
+  <div class="wrap">
+    <h2 class="secTitle">Um jogo <span>de verdade</span>, não só uma tela</h2>
+    <p class="secSub">Todos os sistemas abaixo funcionam dentro do jogo: trânsito respeitando semáforos,
+      polícia que reage às suas infrações, empregos com pagamento, lojas com compra/venda e salvamento completo.</p>
+
+    <div class="grid3">
+      <div class="card"><div class="ico">🌎</div><h3>Mundo aberto vivo</h3>
+        <p>Centro, zona comercial, residencial, favela, condomínio fechado, área industrial, área rural
+        com lago e o Aeroporto Internacional — mais o anel rodoviário com túnel, guard-rails e pista de pouso.</p>
+        <ul><li>Ciclo dia/noite completo</li><li>Clima dinâmico: sol, nuvem, chuva e tempestade</li><li>Árvores, praças, semáforos e placas de limite</li></ul></div>
+      <div class="card"><div class="ico">🚦</div><h3>Trânsito &amp; pedestres com IA</h3>
+        <p>Carros, motos, caminhonetes e caminhões circulam pelas ruas e rodovias respeitando sinais,
+        freando para pedestres e desviando de você. Pedestres caminham pelas calçadas, fogem de batidas e atropelamentos.</p>
+        <ul><li>Semáforos com ciclo sincronizado</li><li>Buzinas, engarrafamentos e acidentes</li><li>Faixas, calçadas e limites de 60/110 km/h</li></ul></div>
+      <div class="card"><div class="ico">👮</div><h3>Polícia inteligente</h3>
+        <p>Viaturas patrulham a cidade. Excesso de velocidade, sinal vermelho, colisões, atropelamentos e
+        roubo de veículo aumentam seu <b>procurado (★1–★5)</b>.</p>
+        <ul><li>Perseguição com bloqueio e reforços</li><li>Fuga despistando a polícia</li><li>Abordagem, multas e delegacia</li></ul></div>
+      <div class="card"><div class="ico">💼</div><h3>10 empregos funcionais</h3>
+        <p>Motoboy, entregador de pizza, taxista, motorista de app, policial, mecânico (reboque),
+        caminhoneiro, frentista, entregador de mercadorias e motorista executivo.</p>
+        <ul><li>Pagamento por distância + bônus por prazo</li><li>Progressão de nível por profissão</li><li>Requisitos de veículo reais</li></ul></div>
+      <div class="card"><div class="ico">🎯</div><h3>Campanha em 8 capítulos</h3>
+        <p>De "Um novo começo" ao "Grande Prêmio Moto 1": diálogos no celular, entregas cronometradas,
+        resgate de passageiro, reboque na favela, ajuda à PM e corrida com rivais na rodovia.</p>
+        <ul><li>Recompensas e XP por capítulo</li><li>Corridas repetíveis com prêmios</li><li>Marcadores e GPS até o objetivo</li></ul></div>
+      <div class="card"><div class="ico">🏠</div><h3>Casas, garagens e economia</h3>
+        <p>Compre ou alugue 6 imóveis (até mansão no condomínio), guarde veículos na garagem, durma para
+        recuperar energia e entre na sua casa decorada.</p>
+        <ul><li>Banco com poupança, juros e empréstimo</li><li>Multas, aluguel diário e despejo por falta de pagamento</li><li>Fome, sede, energia e saúde</li></ul></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <div class="ico">🏍️</div><h3>Veículos com ficha técnica própria</h3>
+        <p>Cada veículo tem aceleração, velocidade máxima, freios, tanque, consumo e preço próprios.
+        Abasteça no posto, repare e turbine na oficina, pinte e venda na concessionária.</p>
+        <table class="veh">
+          <tr><th>Veículo</th><th>Vel. máx.</th><th>Preço</th></tr>
+          <tr><td>🛵 Scooter Urbana</td><td>95 km/h</td><td class="price">R$ 12.000</td></tr>
+          <tr><td>🏍️ Moto Popular 150</td><td>125 km/h</td><td class="price">R$ 16.500</td></tr>
+          <tr><td>🏍️ Esportiva RR 600</td><td>238 km/h</td><td class="price">R$ 55.900</td></tr>
+          <tr><td>🏁 Superbike GP-R</td><td>299 km/h</td><td class="price">R$ 98.000</td></tr>
+          <tr><td>🚗 Esportivo GT-R Turbo</td><td>290 km/h</td><td class="price">R$ 189.000</td></tr>
+          <tr><td>🚚 Caminhão Truckplan</td><td>145 km/h</td><td class="price">R$ 189.000</td></tr>
+          <tr><td>🚓 Viatura PM · 🚑 Ambulância</td><td>225 / 175 km/h</td><td>serviço</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="ico">🎨</div><h3>Oficina, roupas e progressão</h3>
+        <ul>
+          <li><b>Oficina:</b> reparo por dano, pintura e upgrades de motor, freio e pneu (3 níveis cada)</li>
+          <li><b>Loja de roupas:</b> 6 visuais com capacete (motoboy, trilha, corrida, social...)</li>
+          <li><b>Nível e XP</b> do personagem, reputação e 12 conquistas</li>
+          <li><b>Rádio</b> com 5 estações dentro dos veículos + som de motor, sirene e chuva</li>
+          <li><b>Eventos dinâmicos:</b> acidentes, engarrafamentos, perseguições e pedidos de ajuda</li>
+          <li><b>Notícias ao vivo</b> geradas pelo que acontece na cidade</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CELULAR ============ -->
+<section id="celular" style="background:linear-gradient(180deg,#070d1f,#0a1832)">
+  <div class="wrap">
+    <h2 class="secTitle">O celular é o seu <span>centro de comando</span></h2>
+    <p class="secSub">No jogo, aperte <b>P</b> e use os apps de verdade. Teste aqui do lado como funciona:</p>
+    <div class="grid2">
+      <div>
+        <div class="card"><h3>📱 Apps funcionais dentro do jogo</h3>
+          <ul>
+            <li><b>🏦 Banco</b> — depositar, sacar, poupança com juros e empréstimo</li>
+            <li><b>💼 Empregos</b> — os 10 trabalhos com nível e pagamento</li>
+            <li><b>🎯 Missões</b> — campanha, corrida e imóveis</li>
+            <li><b>🗺️ GPS</b> — navegação para qualquer ponto da cidade</li>
+            <li><b>🧾 Multas</b> — histórico e pagamento</li>
+            <li><b>🚨 Emergência</b> — polícia (190), SAMU (192), guincho e combustível</li>
+            <li><b>💬 Mensagens e contatos</b>, <b>📰 notícias</b>, <b>📻 rádio</b> e <b>⚙️ ajustes</b></li>
+          </ul>
+          <p style="margin-top:12px">No app Android e no PWA, o mesmo celular funciona no seu telefone de verdade.</p>
+        </div>
+      </div>
+      <div class="phoneDemo">
+        <div class="phStatus"><span id="phClock">08:00 · Dia 1</span><span>📶 🔋 90%</span></div>
+        <div class="phScreen" id="phScreen"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CAPTURAS ============ -->
+<section id="capturas">
+  <div class="wrap">
+    <h2 class="secTitle">Direto de <span>Moto City</span></h2>
+    <p class="secSub">Capturas reais do jogo rodando no navegador.</p>
+    <div class="shots">
+      <figure><img src="site-assets/shot-dirigindo.png" alt="Pilotando moto na cidade"><figcaption>🏍️ Pilotando pela cidade <small>Sua moto popular, capacete, velocímetro, combustível e minimapa ao vivo.</small></figcaption></figure>
+      <figure><img src="site-assets/shot-celular.png" alt="Celular do jogador"><figcaption>📱 Celular do jogador <small>Banco, empregos, missões, GPS, multas, emergência, notícias e rádio.</small></figcaption></figure>
+      <figure><img src="site-assets/shot-mapa.png" alt="Mapa interativo"><figcaption>🗺️ Mapa interativo com GPS <small>Clique em qualquer lugar para marcar o destino e seguir a seta.</small></figcaption></figure>
+      <figure><img src="site-assets/shot-posto.png" alt="Posto de gasolina"><figcaption>⛽ Postos, oficinas e lojas <small>Abasteça, repare, pinte, turbine, compre veículos, coma e se vista.</small></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- ============ COMO JOGAR ============ -->
+<section id="como-jogar" style="background:#0a1832">
+  <div class="wrap">
+    <h2 class="secTitle">Como <span>jogar</span></h2>
+    <div class="grid2">
+      <div class="card">
+        <h3>⌨️ Controles (PC)</h3>
+        <table class="keys">
+          <tr><td>W A S D</td><td>Mover / dirigir / pilotar</td></tr>
+          <tr><td>Espaço</td><td>Freio / freio de mão</td></tr>
+          <tr><td>Shift</td><td>Correr (a pé) · nitro (veículo)</td></tr>
+          <tr><td>E</td><td>Interagir, entrar/sair do veículo, pegar entregas</td></tr>
+          <tr><td>P</td><td>Celular</td></tr>
+          <tr><td>M</td><td>Mapa completo + GPS</td></tr>
+          <tr><td>H · R · L · C</td><td>Buzina · rádio · faróis · câmera</td></tr>
+          <tr><td>Mouse</td><td>Arrastar gira a câmera · roda dá zoom</td></tr>
+        </table>
+        <p style="margin-top:10px">📱 No celular: joystick virtual e botões de ação na tela.</p>
+      </div>
+      <div class="card">
+        <h3>🚀 Primeiros passos</h3>
+        <ol style="margin-left:20px;line-height:2;color:#a9c2de;font-size:15px">
+          <li>Entre na sua <b>Moto Popular 150</b> (tecla <b>E</b>) encostada na rua.</li>
+          <li>Abra o celular (<b>P</b>) › <b>Missões</b> e aceite o Capítulo 1.</li>
+          <li>Siga o marcador amarelo e o GPS até concluir.</li>
+          <li>Trabalhe de motoboy/pizza para juntar dinheiro.</li>
+          <li>Compre comida para não passar fome nem sede.</li>
+          <li>Não exagere na velocidade perto de viaturas...</li>
+          <li>Explore bairros, a rodovia, o aeroporto e compre sua casa!</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DOWNLOAD ============ -->
+<section id="download">
+  <div class="wrap">
+    <h2 class="secTitle">Baixe o <span>PROJETO MOTO 1</span></h2>
+    <p class="secSub">Escolha como quer jogar. O jogo é o mesmo — com todos os sistemas, celular e salvamento.</p>
+    <div class="dlGrid">
+      <div class="card dlCard hot">
+        <span class="dlTag">MAIS PEDIDO</span>
+        <div class="ico">📱</div><h3>App Android (APK)</h3>
+        <p>O app oficial para celular: o jogo completo embutido no APK, abre em tela cheia (paisagem),
+        com controles de toque. Ao clicar, o site gera o pacote para você.</p>
+        <button class="btn primary" id="btnApk">⬇ Gerar e baixar o APK</button>
+        <p class="hint" style="color:#8fa9c9;font-size:13px;margin-top:10px" id="apkNote">Se o APK já estiver publicado no site, o download é direto. Caso contrário, você baixa o projeto Android com o gerador embutido (`build-apk.bat`) que produz o <b>PROJETO-MOTO-1.apk assinado</b> em ~1 minuto.</p>
+      </div>
+      <div class="card dlCard">
+        <div class="ico">🎮</div><h3>Jogar agora (navegador)</h3>
+        <p>Sem instalar nada: abre o jogo completo neste navegador, com save automático local.
+        Ideal para PC e para testar antes de baixar.</p>
+        <a class="btn secondary" href="game.html" style="justify-content:center;width:100%;margin-top:16px">▶ Jogar PROJETO MOTO 1</a>
+        <p class="hint" style="color:#8fa9c9;font-size:13px;margin-top:10px">Funciona offline depois do primeiro carregamento (PWA).</p>
+      </div>
+      <div class="card dlCard">
+        <div class="ico">🧩</div><h3>Instalar como app (PWA)</h3>
+        <p>Instala o jogo na tela inicial do celular/PC direto do navegador (Android/Chrome e desktop),
+        sem APK: ícone próprio, tela cheia e funciona offline.</p>
+        <button class="btn secondary" id="btnPwa" style="justify-content:center;width:100%;margin-top:16px">📲 Instalar app</button>
+        <button class="btn secondary" id="btnZip" style="justify-content:center;width:100%;margin-top:10px">🗜️ Baixar o jogo (.zip web)</button>
+        <p class="hint" style="color:#8fa9c9;font-size:13px;margin-top:10px">O .zip contém o jogo completo para hospedar em qualquer servidor.</p>
+      </div>
+    </div>
+
+    <div class="progressWrap" id="progressWrap"><div id="genBar"></div></div>
+    <div id="genLog"></div>
+
+    <div class="reqList">
+      <div class="req">📱 <b>Android:</b> APK oficial (Android 8+) ou PWA pelo Chrome. Controles de toque inclusos.</div>
+      <div class="req">💻 <b>PC:</b> qualquer navegador moderno (Chrome/Edge/Firefox). Teclado + mouse.</div>
+      <div class="req">💾 <b>Save:</b> automático a cada 15s no aparelho (localStorage). Continue de onde parou.</div>
+      <div class="req">📶 <b>Internet:</b> só no primeiro carregamento; depois joga offline.</div>
+    </div>
+
+    <ol class="steps">
+      <li>Clique em <b>"Gerar e baixar o APK"</b> e aguarde o pacote ser montado (o jogo inteiro entra dentro).</li>
+      <li>Abra o <b>PROJETO-MOTO-1-Android.zip</b> (ou use o APK direto, se já publicado).</li>
+      <li>Execute <b>build-apk.bat</b> — ele baixa o JDK/Android SDK se necessário e gera <b>downloads\PROJETO-MOTO-1.apk</b> assinado.</li>
+      <li>Envie o APK ao celular (usb / WhatsApp / drive) e toque para instalar. Bom jogo! 🏍️</li>
+    </ol>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    🏍️ <b style="color:#ffb74d">PROJETO MOTO 1</b> — Simulador de vida em mundo aberto.<br>
+    Feito em HTML5 + Three.js (WebGL). Progresso salvo localmente no seu aparelho.<br>
+    <a href="game.html" style="color:#ffb74d;font-weight:800">▶ Jogar agora</a> · <a href="#download" style="color:#ffb74d;font-weight:800">⬇ Baixar o app</a>
+  </div>
+</footer>
+
+<script src="vendor/jszip.min.js"></script>
+<script>
+(function(){
+  // ---------- relógio do celular demo ----------
+  const phClock=document.getElementById('phClock');
+  function tickClock(){
+    const d=new Date();
+    phClock.textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' · Moto City';
+  }
+  tickClock(); setInterval(tickClock,15000);
+
+  // ---------- celular interativo (demonstração navegável) ----------
+  const APPS=[
+    {id:'banco',icon:'🏦',label:'Banco',color:'#00897b'},
+    {id:'contatos',icon:'👥',label:'Contatos',color:'#5e35b1'},
+    {id:'mensagens',icon:'💬',label:'Mensagens',color:'#fb8c00',badge:2},
+    {id:'gps',icon:'🗺️',label:'GPS',color:'#1e88e5'},
+    {id:'empregos',icon:'💼',label:'Empregos',color:'#43a047'},
+    {id:'missoes',icon:'🎯',label:'Missões',color:'#e53935'},
+    {id:'loja',icon:'🛍️',label:'Loja',color:'#8e24aa'},
+    {id:'multas',icon:'🧾',label:'Multas',color:'#fb8c00'},
+    {id:'emergencia',icon:'🚨',label:'Emergência',color:'#d32f2f'},
+    {id:'noticias',icon:'📰',label:'Notícias',color:'#00acc1'},
+    {id:'radio',icon:'📻',label:'Rádio',color:'#7cb342'},
+    {id:'config',icon:'⚙️',label:'Ajustes',color:'#546e7a'},
+  ];
+  const SCREENS={
+    banco:`<b>🏦 Banco Moto1</b><div class="row"><span>Conta</span><b>R$ 3.000</b></div><div class="row"><span>Poupança (+1%/dia)</span><b>R$ 500</b></div><div class="row"><span>Depósito</span><button onclick="demoToast(this,'Depositado!')">Depositar</button></div><p style="color:#8fa9c9;margin-top:6px">No jogo: depositar, sacar, empréstimo e juros reais.</p>`,
+    contatos:`<b>👥 Contatos</b><div class="row"><span>🧑‍🔧 Tio Beto (mecânico)</span><button onclick="demoToast(this,'Ligando...')">Ligar</button></div><div class="row"><span>🍕 Dona Marta (pizzaria)</span><button onclick="demoToast(this,'Ligando...')">Ligar</button></div><div class="row"><span>👮 Sargento Rocha (PM)</span><button onclick="demoToast(this,'190')">190</button></div><div class="row"><span>🚑 SAMU</span><button onclick="demoToast(this,'192')">192</button></div>`,
+    mensagens:`<b>💬 Mensagens</b><div class="phPanel" style="margin-top:8px"><b>Tio Beto:</b> “Sobrinho, leve essa encomenda pra mim na Zona Norte. Te espero na oficina!”</div><div class="phPanel"><b>📰 Moto1 News:</b> Perseguição policial movimenta o Centro. Evite a região!</div>`,
+    gps:`<b>🗺️ GPS — para onde?</b><div class="row"><span>⛽ Posto Central · 240 m</span><button onclick="demoToast(this,'GPS ligado!')">Ir</button></div><div class="row"><span>🔧 Oficina do Zé · 410 m</span><button onclick="demoToast(this,'GPS ligado!')">Ir</button></div><div class="row"><span>🏥 Hospital Municipal · 1,2 km</span><button onclick="demoToast(this,'GPS ligado!')">Ir</button></div><div class="row"><span>✈️ Aeroporto · 2,8 km</span><button onclick="demoToast(this,'GPS ligado!')">Ir</button></div>`,
+    empregos:`<b>💼 Empregos</b><div class="row"><span>🏍️ Motoboy · base R$ 90</span><button onclick="demoToast(this,'Trabalho aceito! Abra o jogo :)')">Trabalhar</button></div><div class="row"><span>🍕 Pizza · base R$ 70</span><button onclick="demoToast(this,'Trabalho aceito!')">Trabalhar</button></div><div class="row"><span>🚕 Taxista · base R$ 60</span><button onclick="demoToast(this,'Trabalho aceito!')">Trabalhar</button></div><div class="row"><span>👮 Policial · base R$ 250</span><button onclick="demoToast(this,'Ocorrência!')">Trabalhar</button></div><p style="color:#8fa9c9;margin-top:6px">+ 6 empregos, com nível e progresso.</p>`,
+    missoes:`<b>🎯 Campanha — Cap. 1: Um novo começo</b><p style="margin:8px 0">“Construa sua vida em Moto City, sobrinho.” — Tio Beto</p><div class="row"><span>Recompensa</span><b>R$ 350 + 60 XP</b></div><div class="row"><span>Próxima corrida</span><button onclick="demoToast(this,'Grid aberto!')">GP Moto 1</button></div>`,
+    loja:`<b>🛍️ Lojas</b><div class="row"><span>🏍️ Concessionária Velocci</span><button onclick="demoToast(this,'GPS até a loja')">GPS</button></div><div class="row"><span>👕 Estilo Urbano (roupas)</span><button onclick="demoToast(this,'GPS até a loja')">GPS</button></div><div class="row"><span>🛒 Supermercado Bom Preço</span><button onclick="demoToast(this,'GPS até a loja')">GPS</button></div>`,
+    multas:`<b>🧾 Multas</b><div class="row"><span>🚦 Sinal vermelho</span><b>R$ 190</b></div><div class="row"><span>🏎️ Excesso de velocidade</span><b>R$ 220</b></div><div class="row"><span>Pagar tudo</span><button onclick="demoToast(this,'Multas pagas!')">Pagar</button></div><p style="color:#8fa9c9;margin-top:6px">No jogo: infrações REAIS geram multa e procurado.</p>`,
+    emergencia:`<b>🚨 Emergência</b><div class="row"><span>👮 Polícia · 190</span><button onclick="demoToast(this,'COPOM atendendo')">Ligar</button></div><div class="row"><span>🚑 SAMU · 192 (R$ 150)</span><button onclick="demoToast(this,'Ambulância a caminho!')">Chamar</button></div><div class="row"><span>🔧 Guincho 24h (R$ 300)</span><button onclick="demoToast(this,'Guincho despachado!')">Chamar</button></div><div class="row"><span>⛽ Combustível (R$ 200)</span><button onclick="demoToast(this,'25L entregues!')">Chamar</button></div>`,
+    noticias:`<b>📰 Moto1 News — ao vivo</b><div class="phPanel" style="margin-top:8px">Trânsito intenso no Centro neste momento.</div><div class="phPanel">Motoboy salva gatinho na Favela Alta. Herói!</div><div class="phPanel">Posto baixa preço na Comercial Norte.</div>`,
+    radio:`<b>📻 Rádio (no veículo)</b><div class="row"><span>🎵 Pop Hits</span><button onclick="demoToast(this,'Tocando!')">▶</button></div><div class="row"><span>🎸 Rock &amp; Motor</span><button onclick="demoToast(this,'Tocando!')">▶</button></div><div class="row"><span>🤠 Sertanejo</span><button onclick="demoToast(this,'Tocando!')">▶</button></div><div class="row"><span>🎙️ Moto1 Notícias</span><button onclick="demoToast(this,'Tocando!')">▶</button></div>`,
+    config:`<b>⚙️ Ajustes</b><div class="row"><span>Volume</span><b>70%</b></div><div class="row"><span>Qualidade</span><b>Alta</b></div><div class="row"><span>💾 Salvar agora</span><button onclick="demoToast(this,'Salvo!')">Salvar</button></div><p style="color:#8fa9c9;margin-top:6px">Save automático a cada 15s.</p>`
+  };
+  window.demoToast=function(btn,txt){ const old=btn.textContent; btn.textContent='✓ '+txt; btn.style.background='#66bb6a'; setTimeout(()=>{btn.textContent=old;btn.style.background='';},1600); };
+  const screen=document.getElementById('phScreen');
+  function renderHome(activeId){
+    screen.innerHTML='<div class="phGrid">'+APPS.map(a=>
+      `<button class="phApp ${a.id===activeId?'active':''}" data-app="${a.id}"><span class="phIco" style="background:${a.color}">${a.icon}${a.badge?`<i class="phBadge">${a.badge}</i>`:''}</span>${a.label}</button>`
+    ).join('')+'</div><div class="phPanel" id="phPanelHome">🏍️ <b>A pé · R$ 3.000</b><br><span style="color:#8fa9c9">Toque num app para abrir 👆</span></div>';
+    screen.querySelectorAll('[data-app]').forEach(b=>b.addEventListener('click',()=>renderApp(b.dataset.app)));
+  }
+  function renderApp(id){
+    const app=APPS.find(a=>a.id===id);
+    screen.innerHTML=`<button class="phBack" id="phBack">‹ voltar</button><div class="phPanel">${SCREENS[id]||''}</div>`;
+    document.getElementById('phBack').addEventListener('click',()=>renderHome(id));
+  }
+  renderHome();
+
+  // ---------- PWA ----------
+  let deferredPrompt=null;
+  addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); deferredPrompt=e; });
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+  document.getElementById('btnPwa').addEventListener('click',async()=>{
+    if(deferredPrompt){ deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt=null; }
+    else alert('Para instalar: no Chrome/Android toque em ⋮ › "Instalar app" (ou "Adicionar à tela inicial"). Depois do primeiro carregamento o jogo funciona offline.');
+  });
+
+  // ---------- geração de pacotes (APK-projeto / jogo .zip) ----------
+  const logEl=document.getElementById('genLog');
+  const wrapEl=document.getElementById('progressWrap');
+  const barEl=document.getElementById('genBar');
+  function log(msg,pct){
+    logEl.style.display='block'; wrapEl.style.display='block';
+    logEl.textContent+=msg+'\n'; logEl.scrollTop=logEl.scrollHeight;
+    if(pct!==undefined) barEl.style.width=pct+'%';
+  }
+  async function fetchText(url){ const r=await fetch(url); if(!r.ok) throw new Error(url+' → HTTP '+r.status); return await r.text(); }
+  async function fetchBlob(url){ const r=await fetch(url); if(!r.ok) throw new Error(url+' → HTTP '+r.status); return await r.blob(); }
+  function saveBlob(blob,name){
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  }
+  const GAME_FILES=['game.html','index.html','manifest.webmanifest','sw.js','css/style.css',
+    'js/data.js','js/state.js','js/audio.js','js/models.js','js/world.js','js/entities.js','js/ui.js','js/main.js',
+    'vendor/three.module.js','vendor/jszip.min.js','icons/icon.svg'];
+  async function bundleGame(zip,prefix,onProgress){
+    let i=0;
+    for(const f of GAME_FILES){
+      const isText=f.endsWith('.js')&&!f.includes('vendor')||f.endsWith('.html')||f.endsWith('.css')||f.endsWith('.webmanifest')||f.endsWith('.svg');
+      zip.file(prefix+f, isText? await fetchText(f) : await fetchBlob(f));
+      i++; onProgress && onProgress(i,GAME_FILES.length,f);
+    }
+  }
+  document.getElementById('btnZip').addEventListener('click',async()=>{
+    const btn=document.getElementById('btnZip'); btn.disabled=true;
+    try{
+      logEl.textContent=''; barEl.style.width='0%';
+      log('🗜️ Montando PROJETO-MOTO-1-Web.zip ...');
+      const zip=new JSZip();
+      await bundleGame(zip,'', (i,t,f)=>log(`  [${i}/${t}] ${f}`, Math.round(i/t*80)));
+      log('  compactando...',92);
+      const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+      saveBlob(blob,'PROJETO-MOTO-1-Web.zip');
+      log('✅ Download iniciado: PROJETO-MOTO-1-Web.zip ('+(blob.size/1048576).toFixed(2)+' MB)',100);
+    }catch(err){ log('❌ Erro: '+err.message+'\nDica: abra esta página pelo servidor (python -m http.server) ou use "Jogar agora".'); }
+    btn.disabled=false;
+  });
+
+  const APK_PROJECT_FILES=[
+    'android-app/build.gradle','android-app/settings.gradle','android-app/gradle.properties','android-app/app/build.gradle',
+    'android-app/build-apk.ps1','android-app/build-apk.bat','android-app/README.md','build-apk.bat',
+    'android-app/app/src/main/AndroidManifest.xml',
+    'android-app/app/src/main/java/com/projetomoto1/app/MainActivity.java',
+    'android-app/app/src/main/res/values/strings.xml','android-app/app/src/main/res/values/styles.xml','android-app/app/src/main/res/values/colors.xml',
+    'android-app/app/src/main/res/drawable/ic_launcher_foreground.xml',
+    'android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml',
+    'android-app/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml'
+  ];
+  document.getElementById('btnApk').addEventListener('click',async()=>{
+    const btn=document.getElementById('btnApk');
+    logEl.textContent=''; barEl.style.width='0%';
+    log('📱 PROJETO MOTO 1 — gerador de APK\nConsultando se já existe um APK publicado no site...');
+    btn.disabled=true;
+    try{
+      // 1) APK direto, se publicado em downloads/PROJETO-MOTO-1.apk
+      const head=await fetch('downloads/PROJETO-MOTO-1.apk',{method:'HEAD'}).catch(()=>null);
+      if(head && head.ok){
+        log('✅ APK encontrado no servidor — baixando downloads/PROJETO-MOTO-1.apk ...',40);
+        const blob=await fetchBlob('downloads/PROJETO-MOTO-1.apk');
+        saveBlob(blob,'PROJETO-MOTO-1.apk');
+        log('✅ APK baixado ('+(blob.size/1048576).toFixed(2)+' MB). Toque no arquivo no celular para instalar!',100);
+        btn.disabled=false; return;
+      }
+      log('ℹ️ Ainda não há APK publicado aqui — gerando o pacote Android completo com o jogo dentro...');
+      const zip=new JSZip();
+      const folder=zip.folder('PROJETO-MOTO-1-Android');
+      let done=0; const total=APK_PROJECT_FILES.length+GAME_FILES.length+1;
+      const tick=(f)=>{ done++; log(`  [${done}/${total}] ${f}`, Math.round(done/total*85)); };
+      for(const f of APK_PROJECT_FILES){ folder.file(f.replace('android-app/','app-android/'), await fetchText(f)); tick(f); }
+      await bundleGame(folder,'app-android/app/src/main/assets/game/',(i,t,f)=>{ if(i===1||i===t) tick('jogo: '+f); });
+      // fica em app-android/app/src/main/assets/game — o MainActivity serve assets/game
+      folder.file('LEIA-ME-PRIMEIRO.txt',
+        'PROJETO MOTO 1 — PACOTE ANDROID\n\n'+
+        'Para gerar o APK assinado (1 minuto):\n'+
+        '1) Descompacte esta pasta.\n'+
+        '2) Execute build-apk.bat (ele baixa JDK/Android SDK se preciso).\n'+
+        '3) O APK sai em downloads/PROJETO-MOTO-1.apk — copie para o celular e instale.\n\n'+
+        'Estrutura: app-android/ = projeto Android (jogo em app/src/main/assets/game/).\n');
+      done++; log(`  [${done}/${total}] LEIA-ME-PRIMEIRO.txt`,90);
+      log('  compactando o pacote...',95);
+      const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+      saveBlob(blob,'PROJETO-MOTO-1-Android.zip');
+      log('✅ Pacote gerado: PROJETO-MOTO-1-Android.zip ('+(blob.size/1048576).toFixed(2)+' MB)\n'+
+          '👉 Agora descompacte, rode build-apk.bat e instale o PROJETO-MOTO-1.apk no celular.\n'+
+          '💡 Para publicar o APK direto neste site: coloque o arquivo em downloads/PROJETO-MOTO-1.apk — o botão acima passa a baixar o APK direto.',100);
+    }catch(err){
+      log('❌ Erro ao gerar: '+err.message+'\nDica: abra o site via servidor HTTP (ex.: python -m http.server 8000) para o gerador ler os arquivos.');
+    }
+    btn.disabled=false;
+  });
+
+  // ---------- HERO canvas: rodovia com carros realistas ----------
+  const cv=document.getElementById('heroCanvas'), cx=cv.getContext('2d');
+  let W,H; function resize(){ W=cv.width=cv.offsetWidth; H=cv.height=cv.offsetHeight; }
+  resize(); addEventListener('resize',resize);
+  const vehicles=[];
+  const palette=['#e53935','#1e88e5','#eeeeee','#212121','#ffa000','#43a047','#8e24aa','#fb8c00','#00838f','#ec407a'];
+  function newVeh(laneFrac,dir,speed){
+    const kind=Math.random()<0.16?'truck':(Math.random()<0.3?'moto':'car');
+    return {x:dir>0?-160:W+160, laneFrac, laneY:0, dir, speed, kind, color:palette[Math.random()*palette.length|0], wob:Math.random()*10};
+  }
+  for(let i=0;i<10;i++){
+    const down=i<6;
+    const frac=down? 0.825+Math.random()*0.03 : 0.915+Math.random()*0.03;
+    const v=newVeh(frac, down?1:-1, (down?2.3:3)+Math.random()*2.2);
+    v.x=Math.random()*(W+300)-150;
+    if(v.kind==='truck') v.speed*=0.7;
+    vehicles.push(v);
+  }
+  function drawCar(v,t,scale=1){
+    cx.save(); cx.translate(v.x, v.laneY+Math.sin(t*2+v.wob)*0.7); cx.scale(v.dir*scale,scale);
+    if(v.kind==='truck'){
+      cx.fillStyle='#f2f2f2'; roundRect(-95,-34,150,36,5); cx.fill();
+      cx.fillStyle=v.color; roundRect(58,-30,44,32,6); cx.fill();
+      cx.fillStyle='#10202e'; roundRect(78,-24,20,13,3); cx.fill();
+      cx.fillStyle='#222'; wheel(-66,2); wheel(-42,2); wheel(72,2);
+    } else if(v.kind==='moto'){
+      cx.strokeStyle='#111'; cx.lineWidth=5; circle(20,0,9); circle(-22,0,9);
+      cx.strokeStyle=v.color; cx.lineWidth=6; cx.beginPath(); cx.moveTo(-22,0); cx.lineTo(-2,-14); cx.lineTo(16,-10); cx.lineTo(20,0); cx.stroke();
+      cx.fillStyle=v.color; roundRect(-14,-22,30,10,4); cx.fill();
+      // piloto
+      cx.fillStyle='#263238'; roundRect(-8,-34,9,18,4); cx.fill();
+      cx.fillStyle='#ff7043'; circle(-3,-38,6);
+      cx.strokeStyle='#263238'; cx.beginPath(); cx.moveTo(-2,-28); cx.lineTo(12,-20); cx.stroke();
+    } else {
+      const sport=v.color==='#e53935'||v.color==='#ffa000';
+      cx.fillStyle=v.color; roundRect(-58,-12,116,17,7); cx.fill();
+      cx.fillStyle=shade(v.color,-30); roundRect(-58,-12,116,6,3); cx.fill();
+      cx.fillStyle='#101c2c'; roundRect(sport?-38:-34,-27,sport?62:66,17,8); cx.fill();
+      cx.fillStyle='rgba(160,210,255,.55)'; roundRect(sport?-30:-26,-24,24,10,4); cx.fill(); roundRect(6,-24,20,10,4); cx.fill();
+      cx.fillStyle=v.color; roundRect(sport?-36:-32,-30,sport?60:64,5,2); cx.fill();
+      cx.fillStyle='#fff3b0'; roundRect(50,-9,8,6,2); cx.fill();
+      cx.fillStyle='#ff1744'; roundRect(-58,-9,7,6,2); cx.fill();
+      cx.fillStyle='#111'; wheel(-36,3); wheel(36,3);
+      cx.fillStyle='#90a4ae'; circle(-36,3,3.4); circle(36,3,3.4);
+    }
+    cx.restore();
+  }
+  function wheel(x,y){ cx.beginPath(); cx.arc(x,y,9,0,7); cx.fill(); }
+  function circle(x,y,r){ cx.beginPath(); cx.arc(x,y,r,0,7); cx.fill(); }
+  function roundRect(x,y,w,h,r){ cx.beginPath(); cx.roundRect(x,y,w,h,r); }
+  function shade(hex,amt){
+    const n=parseInt(hex.slice(1),16);
+    let r=(n>>16)+amt,g=((n>>8)&255)+amt,b=(n&255)+amt;
+    r=Math.max(0,Math.min(255,r)); g=Math.max(0,Math.min(255,g)); b=Math.max(0,Math.min(255,b));
+    return `rgb(${r},${g},${b})`;
+  }
+  let dash=0, lastT=performance.now();
+  const buildings=[];
+  for(let i=0;i<60;i++) buildings.push({x:Math.random(),w:20+Math.random()*46,h:0.12+Math.random()*0.3,sh:Math.random()});
+  function frame(now){
+    const dt=Math.min(0.05,(now-lastT)/1000); lastT=now;
+    const t=now/1000;
+    // céu
+    const sky=cx.createLinearGradient(0,0,0,H*0.72);
+    sky.addColorStop(0,'#0d2b52'); sky.addColorStop(0.55,'#2f6da3'); sky.addColorStop(1,'#e8a56b');
+    cx.fillStyle=sky; cx.fillRect(0,0,W,H*0.72);
+    // sol
+    const sunX=W*0.78, sunY=H*0.34;
+    const sg=cx.createRadialGradient(sunX,sunY,4,sunX,sunY,90);
+    sg.addColorStop(0,'rgba(255,236,170,.95)'); sg.addColorStop(0.25,'rgba(255,200,110,.55)'); sg.addColorStop(1,'rgba(255,180,90,0)');
+    cx.fillStyle=sg; cx.beginPath(); cx.arc(sunX,sunY,90,0,7); cx.fill();
+    // nuvens
+    cx.fillStyle='rgba(255,255,255,.5)';
+    for(let i=0;i<5;i++){ const nx=((i*311 + t*7*(i+1))%(W+260))-130, ny=H*0.10+i*H*0.045;
+      cx.beginPath(); cx.ellipse(nx,ny,54,13,0,0,7); cx.ellipse(nx+34,ny+4,38,10,0,0,7); cx.fill(); }
+    // cidade (skyline)
+    const baseY=H*0.72;
+    buildings.forEach(b=>{
+      const bx=b.x*W + Math.sin(t*0.0)*0; // estática
+      cx.fillStyle=b.sh>0.5?'rgba(16,30,54,.88)':'rgba(22,42,70,.9)';
+      cx.fillRect(bx, baseY-b.h*H, b.w, b.h*H);
+      cx.fillStyle='rgba(255,214,120,.75)';
+      for(let wy=baseY-b.h*H+6; wy<baseY-8; wy+=11) for(let wx=bx+4; wx<bx+b.w-4; wx+=9)
+        if(((wx*7+wy*13)%9)<3) cx.fillRect(wx,wy,4,5);
+    });
+    // chão / acostamento
+    cx.fillStyle='#233018'; cx.fillRect(0,baseY,W,H*0.78-baseY+2);
+    // rodovia em vista lateral: duas pistas com carros nos dois sentidos
+    const roadTop=H*0.78, roadBot=H;
+    const grad=cx.createLinearGradient(0,roadTop,0,roadBot);
+    grad.addColorStop(0,'#454c55'); grad.addColorStop(0.5,'#272c33'); grad.addColorStop(1,'#14171c');
+    cx.fillStyle=grad; cx.fillRect(0,roadTop,W,roadBot-roadTop);
+    cx.fillStyle='rgba(255,255,255,.9)'; cx.fillRect(0,roadTop,W,4);
+    cx.fillStyle='rgba(255,202,40,.95)'; cx.fillRect(0,H*0.875,W,4);
+    // tracejado animado das duas pistas
+    dash=(dash+dt*300)%84;
+    cx.strokeStyle='rgba(255,255,255,.85)'; cx.lineWidth=5; cx.setLineDash([46,38]);
+    cx.lineDashOffset=-dash;
+    cx.beginPath(); cx.moveTo(0,H*0.845); cx.lineTo(W,H*0.845); cx.stroke();
+    cx.lineDashOffset=dash;
+    cx.beginPath(); cx.moveTo(0,H*0.955); cx.lineTo(W,H*0.955); cx.stroke();
+    cx.setLineDash([]);
+    // postes da rodovia
+    cx.strokeStyle='rgba(200,215,235,.8)'; cx.lineWidth=3;
+    for(let i=0;i<5;i++){ const px=((i* W/4 + (t*36)% (W/4))%(W+80))-40;
+      cx.beginPath(); cx.moveTo(px,roadTop); cx.lineTo(px,roadTop-H*0.09); cx.lineTo(px+18,roadTop-H*0.09); cx.stroke();
+      cx.fillStyle='rgba(255,236,160,.95)'; cx.beginPath(); cx.arc(px+20,roadTop-H*0.09+2,4,0,7); cx.fill(); }
+    // veículos
+    vehicles.forEach(v=>{
+      v.laneY=H*v.laneFrac;
+      v.x+=v.dir*v.speed*dt*52;
+      const laneScale=v.laneFrac<0.88?0.95:1.28;
+      drawCar(v,t,laneScale);
+      if(v.dir>0&&v.x>W+190) Object.assign(v,newVeh(0.82+Math.random()*0.04,1,v.speed));
+      if(v.dir<0&&v.x<-190) Object.assign(v,newVeh(0.91+Math.random()*0.04,-1,v.speed));
+    });
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

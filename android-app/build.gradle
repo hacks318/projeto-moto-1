@@ -1,0 +1,11 @@
+// Top-level build file — PROJETO MOTO 1 (Android)
+// O caminho recomendado neste repositório é build-apk.ps1 (manual, sem Gradle),
+// que gera o APK final debug-assinado em ../downloads/PROJETO-MOTO-1.apk
+buildscript {
+    ext {
+        agpVersion = '8.5.2'
+    }
+}
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}

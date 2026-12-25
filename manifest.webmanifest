@@ -1,0 +1,16 @@
+{
+  "name": "PROJETO MOTO 1 — Simulador de Vida em Mundo Aberto",
+  "short_name": "MOTO 1",
+  "description": "Trabalhe, pilote motos, fuja da polícia e construa sua vida em Moto City.",
+  "lang": "pt-BR",
+  "start_url": "./game.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1026",
+  "theme_color": "#0b1026",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
