@@ -4,7 +4,7 @@ import { GameState, clamp, rand, pick, lerp } from './state.js';
 import { AudioEngine } from './audio.js';
 import { createWorld, collideCircle } from './world.js';
 import { makeVehicleMesh, makePerson, animatePerson } from './models.js';
-import { createVehicle, drivePhysics, forwardOf, angleDiff, angleNorm, angleLerp, TrafficSystem, PedSystem } from './entities.js';
+import { createVehicle, drivePhysics, forwardOf, angleDiff, angleNorm, angleLerp, TrafficSystem, PedSystem, knockFall } from './entities.js';
 import { VEHICLES, POIS, JOBS, STORY, FOODS, OUTFITS, PROPERTIES, DISTRICTS, RACE_CPS, ACHIEVEMENTS, NEWS_TEMPLATES, fmtBRL, HIGHWAY, WORLD } from './data.js';
 import * as UI from './ui.js';
 const notify = UI.notify;
@@ -13,8 +13,11 @@ const $=id=>document.getElementById(id);
 const state=new GameState();
 const hadSave=state.load();
 const S=state.s;
+// defaults novos (secoes futuras) sem quebrar saves antigos
+S.settings.gearMode = S.settings.gearMode==='manual' ? 'manual' : 'auto';
+if(S.settings.traction === undefined) S.settings.traction = true;
 
-const renderer=new THREE.WebGLRenderer({antialias:true});
+const renderer=new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
 renderer.setSize(innerWidth,innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=S.settings.quality!=='baixa';
@@ -48,6 +51,8 @@ applyOutfit();
 const player={ pos:playerMesh.position, heading:S.heading||0, speedKmh:0, inVehicle:false, walkPhase:0, moving:0 };
 let playerEnt=null; // veículo atual
 let camYaw=player.heading+Math.PI, camPitch=0.42, camDist=9, camDistMode=0;
+let camMode='third'; // third | handlebar | interior | photo
+let shiftQueued=0, wasFallen=false;
 let playing=false, paused=false;
 let elapsed=0;
 
@@ -68,7 +73,7 @@ function attachDriver(ent){
 traffic.vehicles.forEach(attachDriver);
 // veículos do jogador (salvos)
 S.vehicles.forEach(v=>{
-  const e=createVehicle(scene,v.model,{id:v.id,color:v.color,x:v.x,z:v.z,heading:v.heading,fuel:v.fuel,damage:v.damage,upgrades:v.upgrades,owned:true,driver:'parked',plate:v.plate});
+  const e=createVehicle(scene,v.model,{id:v.id,color:v.color,x:v.x,z:v.z,heading:v.heading,fuel:v.fuel,damage:v.damage,upgrades:v.upgrades,owned:true,driver:'parked',plate:v.plate,oil:v.oil??100,brakeWear:v.brakeWear??100,tireFlat:!!v.tireFlat});
   cloneMats(e.mesh); ownedEnts.push(e); attachDriver(e); e.driverMesh.visible=false;
 });
 // estacionados roubáveis / cenário
@@ -99,6 +104,7 @@ function syncOwned(){
   ownedEnts.forEach(e=>{
     const rec=S.vehicles.find(v=>v.id===e.id); if(!rec) return;
     rec.x=e.mesh.position.x; rec.z=e.mesh.position.z; rec.heading=e.heading; rec.fuel=e.fuel; rec.damage=e.damage; rec.color=e.color; rec.upgrades=e.upgrades;
+    rec.oil=e.oil??100; rec.brakeWear=e.brakeWear??100; rec.tireFlat=!!e.tireFlat;
   });
   S.pos={x:player.pos.x,z:player.pos.z}; S.heading=player.heading;
 }
@@ -233,6 +239,10 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyP'){ UI.togglePhone(); if(UI.phoneOpen()){ UI.closeMap(); UI.hidePanel(); } }
   if(e.code==='KeyM'){ UI.mapOpen()?UI.closeMap():UI.openMap(); }
   if(e.code==='KeyC'){ camDistMode=(camDistMode+1)%3; camDist=[9,15,5][camDistMode]; notify('🎥 Câmera: '+['normal','longe','perto'][camDistMode]); }
+  if(e.code==='KeyV'){ cycleCamera(); }
+  if(e.code==='Period'&&playerEnt){ if(S.settings.gearMode==='manual') shiftQueued=1; else notify('⚙️ Marchas no modo AUTOMÁTICO. Mude em Ajustes › Marchas (manual usa . e ,).'); }
+  if(e.code==='Comma'&&playerEnt){ if(S.settings.gearMode==='manual') shiftQueued=-1; }
+  if(e.code==='KeyT'&&playerEnt){ S.settings.traction = S.settings.traction===false; notify('🛞 Controle de tração '+(S.settings.traction?'LIGADO':'DESLIGADO')); state.save(); }
   if(e.code==='KeyL'&&playerEnt){ toggleHeadlight(); }
   if(e.code==='KeyR'&&playerEnt){ cycleRadio(); }
   if(e.code==='Escape'){
@@ -300,6 +310,7 @@ function enterVehicle(e){
   }
   if(e.driverMesh) e.driverMesh.visible=false;
   e.driver='player';
+  { const f=forwardOf(e.heading); e.vel={x:f.x*(e.speed||0), z:f.z*(e.speed||0)}; }
   playerEnt=e; player.inVehicle=true;
   if(e.fuel<=0) notify('⛽ Sem combustível! Chame o guincho pelo celular (Emergência) ou empurre até um posto.','bad');
   UI.updateHUD();
@@ -312,6 +323,8 @@ function exitVehicle(){
   // posição lateral simples:
   player.pos.set(e.mesh.position.x+Math.cos(e.heading)*2.4,0,e.mesh.position.z-Math.sin(e.heading)*2.4);
   player.heading=e.heading; e.speed=0; e.driver=e.owned?'parked':'parked';
+  e.fallen=0; e.wheelie=0; e.stoppie=0; e.mesh.rotation.z=0; e.mesh.rotation.x=0; wasFallen=false;
+  if(e.vel) e.vel={x:0,z:0};
   if(e.owned && e.driverMesh) e.driverMesh.visible=false;
   playerEnt=null; player.inVehicle=false;
   audio.setEngine(0,false);
@@ -341,6 +354,12 @@ function handleCollisions(dt){
         const dmg=clamp((impact-3)*2.2,2,30);
         damageVehicle(playerEnt,dmg);
         playerEnt.speed*=0.35;
+        if(playerEnt.vel){ playerEnt.vel.x*=0.35; playerEnt.vel.z*=0.35; }
+        if(impact>10 && !playerEnt.tireFlat){
+          playerEnt.tireFlat=true;
+          notify('🛞 <b>Pneu furou!</b> O veículo vai puxar para o lado — passe na oficina (pneu novo R$ 220).','bad');
+        }
+        if(playerEnt.spec.type==='moto' && impact>12) knockFall(playerEnt, Math.sin(playerEnt.heading)>=0?1:-1, 0);
         audio.crash(); shake=clamp(impact*0.02,0.1,0.6);
         const key='bldg'+Math.round(body.x/10)+','+Math.round(body.z/10);
         if(!pairCool.get(key)||elapsed-pairCool.get(key)>1.2){ pairCool.set(key,elapsed); notify('💥 Batida! Dano ao veículo. Oficina do Zé resolve.','bad'); }
@@ -371,7 +390,9 @@ function handleCollisions(dt){
             if(o.driver==='traffic') o.ai && (o.ai.cruise=Math.min(o.ai.cruise,7));
           }
           playerEnt.speed*=0.45;
-        } else { playerEnt.speed*=0.92; }
+          if(playerEnt.vel){ playerEnt.vel.x*=0.45; playerEnt.vel.z*=0.45; }
+          if(playerEnt.spec.type==='moto' && impact>13) knockFall(playerEnt, Math.sin(playerEnt.heading)>=0?1:-1, 0);
+        } else { playerEnt.speed*=0.92; if(playerEnt.vel){ playerEnt.vel.x*=0.92; playerEnt.vel.z*=0.92; } }
       }
     }
     // atropelamento
@@ -389,6 +410,7 @@ function handleCollisions(dt){
           pushNews(`Atropelamento na ${districtAt(player.pos)} — vítima socorrida.`);
           audio.crash(); shake=0.4;
           playerEnt.speed*=0.55;
+          if(playerEnt.vel){ playerEnt.vel.x*=0.55; playerEnt.vel.z*=0.55; }
           if(S.health<=25) notify('❤️ Sua saúde está crítica! Vá ao Hospital Municipal.','bad');
         }
       }
@@ -702,7 +724,11 @@ function panelOficina(poi){
   const v=playerEnt;
   const costs=[900,1800,3200];
   UI.showPanel('🔧 '+poi.name,`
-    ${v?`<p>Veículo: <b>${v.spec.name}</b> · dano ${Math.round(v.damage)}%</p>
+    ${v?`<p>Veículo: <b>${v.spec.name}</b> · dano ${Math.round(v.damage)}% · marcha ${v.gear<0?'R':v.gear} (${S.settings.gearMode==='manual'?'manual':'auto'})</p>
+    <p>🛢️ Óleo: <b>${Math.round(v.oil??100)}%</b> · 🛑 Freios: <b>${Math.round(v.brakeWear??100)}%</b> · 🛞 Pneu: <b>${v.tireFlat?'<span class="warn">FURADO</span>':'ok'}</b></p>
+    <div class="sect">Manutenção seca</div>
+    ${row('Troca de óleo','R$ 150 · sem óleo o motor se danifica',`<button class="btn sm" data-act="oil-change" ${(v.oil??100)>95?'disabled':''}>Trocar</button>`)}
+    ${row('Pneu novo','R$ 220 · troca o pneu furado',`<button class="btn sm" data-act="tire-fix" ${v.tireFlat?'':'disabled'}>Trocar</button>`)}
     <div class="sect">Reparo e estética</div>
     ${row('Reparo completo', v.damage>1? fmtBRL(Math.max(120,Math.round(v.damage*16))):'veículo inteiro',`<button class="btn primary" data-act="repair" ${v.damage<1?'disabled':''}>Reparar</button>`)}
     <p style="margin:8px 0 4px"><b>Pintura</b> (R$ 250):</p>
@@ -820,11 +846,12 @@ const APP={
   get playerVehicleEnt(){ return playerEnt; },
   get quest(){ return quest; },
   get questMarker(){ return quest? quest.marker : null; },
+  get camMode(){ return camMode; },
   get gpsTarget(){ return gpsTarget; },
   get navHeading(){ return angleNorm(camYaw+Math.PI); },
   setGPS(pos,label){ gpsTarget={x:pos.x,z:pos.z,label:label||'Destino'}; UI.notify(`🗺️ GPS: <b>${gpsTarget.label}</b> — ${Math.round(Math.hypot(gpsTarget.x-player.pos.x,gpsTarget.z-player.pos.z))} m`); },
   onSetting:(k,v)=>applySetting(k,v),
-  touch:(a,down)=>{ if(a==='accel')touch.accel=down; if(a==='brake')touch.brake=down; if(a==='interact'&&down)doInteract(); if(a==='camera'&&down){camDistMode=(camDistMode+1)%3;camDist=[9,15,5][camDistMode];} if(a==='horn'&&down&&playerEnt)audio.honk(); },
+  touch:(a,down)=>{ if(a==='accel')touch.accel=down; if(a==='brake')touch.brake=down; if(a==='clutch')touch.clutch=down; if(a==='gearup'&&down)shiftQueued=1; if(a==='geardown'&&down)shiftQueued=-1; if(a==='interact'&&down)doInteract(); if(a==='camera'&&down){cycleCamera();} if(a==='horn'&&down&&playerEnt)audio.honk(); },
   touchJoy:(x,y)=>{ touchJoyVec={x,y}; },
   getNews:()=>newsItems,
   refreshHUD:()=>UI.updateHUD(),
@@ -836,6 +863,8 @@ function applySetting(k,v){
   if(k==='volume'){ S.settings.volume=clamp(parseInt(v)/100,0,1); if(audio.master) audio.master.gain.value=S.settings.volume; }
   if(k==='quality'){ S.settings.quality=v; renderer.shadowMap.enabled=v!=='baixa'; renderer.setPixelRatio(v==='baixa'?1:Math.min(devicePixelRatio,2)); scene.traverse(o=>{ if(o.material) o.material.needsUpdate=true; }); }
   if(k==='weather'){ if(v==='auto'){ weatherLock=false; notify('🌤️ Clima automático ligado'); } else { weatherLock=true; S.weather=v; notify('🌦️ Clima definido: '+v); } }
+  if(k==='gearmode'){ S.settings.gearMode = v==='manual'?'manual':'auto'; notify('⚙️ Marchas: '+(S.settings.gearMode==='manual'?'MANUAL — . sobe, , desce, X embreagem':'AUTOMÁTICO')); }
+  if(k==='traction'){ S.settings.traction = v==='true'; notify('🛞 Controle de tração '+(S.settings.traction?'ligado':'desligado')); }
   state.save();
 }
 function setQuestMarker(p,label){ if(quest) quest.marker=p||null; }
@@ -1366,7 +1395,7 @@ function handleAction(act,arg,el){
       if(!target){ notify('🔧 Você não tem veículo para o guincho. Pegue o seu primeiro veículo na concessionária!','bad'); break; }
       if(S.money<300&&(S.money+S.bank)<300){ notify('💸 Guincho custa R$ 300.','bad'); break; }
       if(S.money>=300) S.money-=300; else { S.bank-=300-S.money; S.money=0; }
-      target.damage=0; target.speed=0;
+      target.damage=0; target.speed=0; target.oil=100; target.brakeWear=100; target.tireFlat=false; if(target.vel) target.vel={x:0,z:0};
       target.mesh.position.set(player.pos.x+8,0,player.pos.z+6); target.heading=player.heading;
       notify(`🔧 Guincho levou <b>${target.spec.name}</b> e o devolveu reparado! (-R$ 300)`,'money'); audio.cash();
       syncOwned(); state.save(); break; }
@@ -1408,10 +1437,24 @@ function handleAction(act,arg,el){
     case 'repair': {
       if(!playerEnt) break;
       const cost=Math.max(120,Math.round(playerEnt.damage*16));
-      if(playerEnt.damage<1){ notify('🔧 Veículo já está inteiro!'); break; }
+      if(playerEnt.damage<1 && !playerEnt.tireFlat && (playerEnt.oil??100)>95 && (playerEnt.brakeWear??100)>95){ notify('🔧 Veículo já está inteiro!'); break; }
       if(!state.spend(cost)){ notify(`💸 Reparo custa ${fmtBRL(cost)}.`,'bad'); break; }
-      playerEnt.damage=0; if(playerEnt.smoke) playerEnt.smoke.visible=false;
-      notify(`🔧 ${playerEnt.spec.name} reparado! (-${fmtBRL(cost)})`,'money'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      playerEnt.damage=0; playerEnt.oil=100; playerEnt.brakeWear=100; playerEnt.tireFlat=false;
+      if(playerEnt.smoke) playerEnt.smoke.visible=false;
+      notify(`🔧 ${playerEnt.spec.name} revisado por completo! (-${fmtBRL(cost)})`,'money'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+    case 'oil-change': {
+      if(!playerEnt) break;
+      if((playerEnt.oil??100)>95){ notify('🛢️ Óleo já está bom.'); break; }
+      if(!state.spend(150)){ notify('💸 Troca de óleo custa R$ 150.','bad'); break; }
+      playerEnt.oil=100; notify('🛢️ Óleo trocado! (-R$ 150)','money'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+    case 'tire-fix': {
+      if(!playerEnt) break;
+      if(!playerEnt.tireFlat){ notify('🛞 Pneu está inteiro.'); break; }
+      if(!state.spend(220)){ notify('💸 Pneu novo custa R$ 220.','bad'); break; }
+      playerEnt.tireFlat=false; notify('🛞 Pneu novo instalado! (-R$ 220)','money'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+    case 'traction-toggle': {
+      S.settings.traction = S.settings.traction===false;
+      notify('🛞 Controle de tração '+(S.settings.traction?'LIGADO':'DESLIGADO')); state.save(); break; }
     case 'paint': {
       if(!playerEnt) break;
       if(!state.spend(250)){ notify('💸 Pintura custa R$ 250.','bad'); break; }
@@ -1433,7 +1476,7 @@ function handleAction(act,arg,el){
       const e=createVehicle(scene,a,{x:poi.x-14+(idx%3)*7,z:poi.z+2,heading:Math.PI,color:spec.color,fuel:spec.tank,owned:true,driver:'parked',upgrades:{motor:0,freio:0,pneu:0},plate:'MTO-'+(1000+idx*7)});
       cloneMats(e.mesh); attachDriver(e); if(e.driverMesh)e.driverMesh.visible=false;
       ownedEnts.push(e);
-      S.vehicles.push({id:e.id,model:a,color:spec.color,x:e.mesh.position.x,z:e.mesh.position.z,heading:Math.PI,fuel:spec.tank,damage:0,upgrades:{motor:0,freio:0,pneu:0},plate:e.plate});
+      S.vehicles.push({id:e.id,model:a,color:spec.color,x:e.mesh.position.x,z:e.mesh.position.z,heading:Math.PI,fuel:spec.tank,damage:0,upgrades:{motor:0,freio:0,pneu:0},plate:e.plate,oil:100,brakeWear:100,tireFlat:false});
       notify(`🏍️ <b>${spec.name}</b> comprado por ${fmtBRL(spec.price)}! Está estacionado na frente da loja.`,'money'); audio.cash();
       checkAchievements(); refreshPanel(); state.save(); break; }
     case 'sell-vehicle': {
@@ -1576,7 +1619,9 @@ function updatePlayer(dt){
   const blocked=overlaysBlocked();
   if(playerEnt){
     const e=playerEnt;
-    let throttle=0,brake=0,steer=0,nitro=false;
+    let throttle=0,brake=0,steer=0;
+    const isMotoP=e.spec.type==='moto';
+    let frontBrake=0, handbrake=false, clutch=false, wheelieIn=false;
     if(!blocked){
       const up=keys['KeyW']||keys['ArrowUp']||touch.accel;
       const down=keys['KeyS']||keys['ArrowDown']||touch.brake;
@@ -1584,35 +1629,51 @@ function updatePlayer(dt){
       const right=keys['KeyD']||keys['ArrowRight'];
       if(up) throttle=1;
       if(down){ if(e.speed>0.5) brake=1; else throttle=-0.7; }
-      if(keys['Space']) brake=1.4;
+      if(keys['Space']){ if(isMotoP) frontBrake=1; else { brake=Math.max(brake,1.2); handbrake=true; } }
       if(left) steer+=1;
       if(right) steer-=1;
       if(touchJoyVec.x) steer=clamp(-touchJoyVec.x*1.4,-1,1);
       if(touchJoyVec.y<-0.25) throttle=1; else if(touchJoyVec.y>0.25){ if(e.speed>0.5) brake=1; else throttle=-0.7; }
-      nitro=!!keys['ShiftLeft']||!!keys['ShiftRight'];
+      clutch = !!keys['KeyX'] || !!touch.clutch;
+      const shiftKey = !!keys['ShiftLeft']||!!keys['ShiftRight'];
+      wheelieIn = isMotoP && shiftKey;              // Shift em moto = empinada
+      if(!isMotoP && shiftKey && throttle>0) throttle=1.35; // Shift em carro = nitro
     }
     if(e.fuel<=0){ throttle=0; if(Math.abs(e.speed)<0.1) notifyOnce('nofuel','⛽ Sem combustível! Ligue para o guincho (celular › Emergência) por R$ 200.','bad'); }
-    if(nitro&&throttle>0&&e.fuel>1){ throttle=1.45; e.fuel-=dt*1.4; e.speed+=e.spec.accel*0.35*dt; }
-    // energia baixa = veículo mais lerdo? só a pé. veículo ok.
-    drivePhysics(e,throttle,brake,steer,dt,{wet:isWet()});
+    const gearMode = S.settings.gearMode==='manual' ? 'manual' : 'auto';
+    drivePhysics(e,throttle,brake,steer,dt,{wet:isWet(), frontBrake, handbrake, clutch, wheelie:wheelieIn,
+      gearMode, tractionControl:S.settings.traction!==false, shift: gearMode==='manual'?shiftQueued:0});
+    shiftQueued=0;
+    if(e._fallHurt){ e._fallHurt=false; S.health=clamp(S.health-6,1,100); damageVehicle(e,6); audio.crash(); notify('🤕 Você caiu! Espere levantar... cuidado com as manobras.','bad'); }
     const kmh=Math.abs(e.speed)*3.6;
     player.speedKmh=kmh;
     if(kmh>S.stats.topSpeed) S.stats.topSpeed=kmh;
     S.stats.kmDriven+=Math.abs(e.speed)*dt/1000;
     player.heading=e.heading;
-    // jogador sentado na moto/carro
-    const seatY=e.spec.type==='moto'?0.45:0.55;
-    playerMesh.position.set(e.mesh.position.x,e.mesh.position.y+seatY,e.mesh.position.z);
-    playerMesh.rotation.y=e.heading;
-    playerMesh.rotation.z=e.mesh.rotation.z*0.7;
-    animatePerson(playerMesh,elapsed,0,true);
-    if(playerMesh.userData.helmet) playerMesh.userData.helmet.visible=e.spec.type==='moto'||e.model==='scooter';
-    // esconde torso dentro de carro para não atravessar o teto feio: afunda um pouco
-    playerMesh.visible = e.spec.type!=='carro'&&e.spec.type!=='truck'&&e.spec.type!=='police'&&e.spec.type!=='ambulance';
+    // jogador sentado na moto/carro (ou caído ao lado dela)
+    if(e.fallen>0){
+      const r={x:Math.cos(e.heading),z:-Math.sin(e.heading)};
+      playerMesh.visible=true;
+      playerMesh.position.set(e.mesh.position.x+r.x*e.fallSide*1.5, 0.25, e.mesh.position.z+r.z*e.fallSide*1.5);
+      playerMesh.rotation.set(e.fallPitch||0, e.heading, e.fallSide*1.35);
+      if(playerMesh.userData.helmet) playerMesh.userData.helmet.visible=true;
+    } else {
+      const seatY=e.spec.type==='moto'?0.45:0.55;
+      playerMesh.position.set(e.mesh.position.x,e.mesh.position.y+seatY,e.mesh.position.z);
+      playerMesh.rotation.y=e.heading;
+      playerMesh.rotation.x=e.mesh.rotation.x*0.85; // piloto acompanha empinada/stoppie
+      playerMesh.rotation.z=e.mesh.rotation.z*0.7;
+      animatePerson(playerMesh,elapsed,0,true);
+      if(playerMesh.userData.helmet) playerMesh.userData.helmet.visible=e.spec.type==='moto'||e.model==='scooter';
+      const fpView = camMode==='handlebar'||camMode==='interior';
+      playerMesh.visible = !fpView && e.spec.type!=='carro'&&e.spec.type!=='truck'&&e.spec.type!=='police'&&e.spec.type!=='ambulance';
+      if(wasFallen) notify('🧍 Você se levantou. A moto está de pé — pilote com cuidado!','good');
+    }
+    wasFallen = e.fallen>0;
     onFootSpeed=0;
   } else {
     playerMesh.visible=true;
-    playerMesh.rotation.z=0;
+    playerMesh.rotation.z=0; playerMesh.rotation.x=0;
     if(playerMesh.userData.helmet) playerMesh.userData.helmet.visible=false;
     let mx=0,mz=0;
     if(!blocked){
@@ -1647,10 +1708,55 @@ function updatePlayer(dt){
 const onceFlags={};
 function notifyOnce(k,m,t){ if(onceFlags[k])return; onceFlags[k]=1; notify(m,t); setTimeout(()=>onceFlags[k]=0,8000); }
 
-// câmera
+// câmera: 3ª pessoa | guidão | interior | foto (tecla V / botão 🎥)
+function cycleCamera(){
+  const modes = playerEnt ? ['third','handlebar','interior','photo'] : ['third','photo'];
+  let i = modes.indexOf(camMode); if(i<0) i = 0;
+  camMode = modes[(i+1)%modes.length];
+  document.body.classList.toggle('photo-mode', camMode==='photo');
+  const base = playerEnt ? playerEnt.heading : player.heading;
+  camYaw = angleNorm(base+Math.PI);
+  const names = {third:'3ª pessoa (C = distância)', handlebar:'Guidão (1ª pessoa)', interior:'Interior / capacete', photo:'📸 Modo foto'};
+  notify('🎥 Câmera: '+names[camMode]+(camMode==='photo'?' — arraste para orbitar e salve a foto no botão 📸':''));
+}
+$('photoBtn')?.addEventListener('click',()=>{
+  renderer.render(scene,camera);
+  const a=document.createElement('a');
+  a.download='projeto-moto-1-foto.png';
+  a.href=renderer.domElement.toDataURL('image/png');
+  a.click();
+  notify('📸 Foto salva!','good');
+});
 function updateCamera(dt){
   const target=playerEnt?playerEnt.mesh.position:player.pos;
-  if(playerEnt&&!dragging&&Math.abs(playerEnt.speed)>1){
+  // modo foto: orbita devagar ao redor do personagem/veiculo
+  if(camMode==='photo'){
+    if(!dragging) camYaw += dt*0.14;
+    const dist = playerEnt?12:9;
+    camera.position.set(
+      target.x+Math.sin(camYaw)*Math.cos(camPitch)*dist,
+      Math.max(1.2, target.y+Math.sin(camPitch)*dist+0.8),
+      target.z+Math.cos(camYaw)*Math.cos(camPitch)*dist);
+    camera.lookAt(target.x, target.y+1.4, target.z);
+    return;
+  }
+  // guidão / interior: primeira pessoa
+  if(playerEnt && (camMode==='handlebar'||camMode==='interior')){
+    if(!dragging) camYaw = angleLerp(camYaw, angleNorm(playerEnt.heading+Math.PI), clamp(dt*2.5,0,1));
+    const lookF = forwardOf(angleNorm(camYaw+Math.PI));
+    const vehF = forwardOf(playerEnt.heading);
+    const r = {x:Math.cos(playerEnt.heading), z:-Math.sin(playerEnt.heading)};
+    const moto = playerEnt.spec.type==='moto';
+    let lf=0.15, lr=0, h=1.5;
+    if(camMode==='handlebar'){ lf = moto?0.8:1.35; h = moto?1.3:1.05; }
+    else if(moto){ lf=0.05; h=1.62; }                 // capacete
+    else { lf=0.3; lr=-0.38; h=1.48; }                // banco do motorista
+    const p=playerEnt.mesh.position;
+    camera.position.set(p.x+vehF.x*lf+r.x*lr, p.y+h, p.z+vehF.z*lf+r.z*lr);
+    camera.lookAt(p.x+lookF.x*16, p.y+h-0.18, p.z+lookF.z*16);
+    return;
+  }
+  if(playerEnt&&!dragging&&Math.abs(playerEnt.speed)>1 && camMode==='third'){
     const desired=angleNorm(playerEnt.heading+Math.PI);
     let d=angleDiff(camYaw,desired);
     camYaw+=d*clamp(dt*2.2,0,1);
@@ -1674,7 +1780,7 @@ function updateAudio(dt){
   if(!audio.started) return;
   if(playerEnt&&playing){
     const top=playerEnt.spec.top/3.6;
-    const rpm=clamp(Math.abs(playerEnt.speed)/Math.max(1,top)*0.85+0.12+(keys['KeyW']?0.12:0),0,1);
+    const rpm=clamp(playerEnt.rpm||0.25,0,1.05);
     audio.setEngine(rpm,true,Math.abs(playerEnt.speed)>1?1:0.5);
   } else audio.setEngine(0,false);
   const nearCop=S.wanted>0&&policeEnts.some(p=>Math.hypot(p.mesh.position.x-player.pos.x,p.mesh.position.z-player.pos.z)<220);

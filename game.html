@@ -44,6 +44,7 @@
     <div id="fuelText">⛽ —</div>
     <div class="bar big"><div id="fuelBar"></div></div>
     <div class="bar big dmg"><div id="damageBar"></div></div>
+    <div class="bar big rpm"><div id="rpmBar"></div></div>
   </div>
   <div id="speedo">
     <div id="needle"></div>
@@ -60,6 +61,7 @@
   <div id="bustWarn" class="hidden">🚔 POLÍCIA TE PEGOU! Fique parado e a abordagem vai acontecer... <b>FOGE!</b></div>
 </div>
 
+<button id="photoBtn" class="hidden">📸 Salvar foto</button>
 <div id="toasts"></div>
 
 <!-- Diálogo -->
@@ -102,7 +104,12 @@
     <tr><td><b>P</b></td><td>Celular (banco, empregos, missões...)</td></tr>
     <tr><td><b>M</b></td><td>Mapa completo + GPS</td></tr>
     <tr><td><b>H</b> / <b>R</b> / <b>L</b></td><td>Buzina · estação de rádio · faróis</td></tr>
-    <tr><td><b>C</b></td><td>Alternar distância da câmera</td></tr>
+    <tr><td><b>C</b> / <b>V</b></td><td>Distância da câmera · trocar câmera (guidão/interior/foto 📸)</td></tr>
+    <tr><td><b>. </b> e <b>,</b> (manual)</td><td>Subir / descer marcha</td></tr>
+    <tr><td><b>X</b></td><td>Embreagem (segurar)</td></tr>
+    <tr><td><b>T</b></td><td>Controle de tração liga/desliga</td></tr>
+    <tr><td><b>Shift</b> na moto</td><td>Empinar (carro: nitro) — segure demais e você cai!</td></tr>
+    <tr><td><b>Espaço</b></td><td>Moto: freio dianteiro · Carro: freio de mão (derrapa)</td></tr>
     <tr><td><b>Mouse</b></td><td>Arrastar = câmera · roda = zoom</td></tr>
     <tr><td><b>Esc</b></td><td>Fechar telas / pausar</td></tr>
   </table>
@@ -119,6 +126,9 @@
     <button data-touch="brake" class="tBtn">▼</button>
     <button data-touch="horn" class="tBtn">📣</button>
     <button data-touch="camera" class="tBtn">🎥</button>
+    <button data-touch="gearup" class="tBtn sm">M+</button>
+    <button data-touch="geardown" class="tBtn sm">M−</button>
+    <button data-touch="clutch" class="tBtn sm">EMB</button>
   </div>
 </div>
 

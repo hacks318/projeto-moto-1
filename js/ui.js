@@ -49,15 +49,22 @@ export function updateHUD(){
   const kmh = Math.round(Math.abs(p.speedKmh||0));
   $('speedNum').textContent=kmh;
   const needle=$('needle'); if(needle) needle.style.transform=`rotate(${-120 + clamp(kmh/300,0,1)*240}deg)`;
-  $('gearInfo').textContent = p.inVehicle? (APP.playerVehicleEnt? APP.playerVehicleEnt.spec.name:'') : 'A pé';
-  // combustível / dano
+  // marcha + giro (secao 5)
+  if(p.inVehicle && APP.playerVehicleEnt){
+    const v=APP.playerVehicleEnt;
+    const mode = s.settings.gearMode==='manual'?'M':'A';
+    const warns = [v.tireFlat?'🛞 pneu furado':'', (v.oil??100)<25?'🛢️ óleo baixo':'', Math.abs(v.slip||0)>3.5?'💨 derrapando':''].filter(Boolean).join(' ');
+    $('gearInfo').textContent = `${v.spec.name} · ${mode}${v.gear<0?'R':v.gear} · ${Math.round((v.rpm||0)*9)}k rpm${v.fallen>0?' · 🤕 CAÍDO':''} ${warns}`;
+  } else $('gearInfo').textContent = 'A pé';
+  // combustível / dano / oficina
   if(p.inVehicle && APP.playerVehicleEnt){
     const v=APP.playerVehicleEnt;
     $('fuelBox').classList.remove('hidden');
     $('fuelBar').style.width=clamp(v.fuel/Math.max(1,v.spec.tank)*100,0,100)+'%';
     $('fuelBar').classList.toggle('low', v.fuel<v.spec.tank*0.18);
-    $('fuelText').textContent=`⛽ ${v.fuel.toFixed(1)}L · 🔧 ${Math.round(v.damage)}%`;
+    $('fuelText').textContent=`⛽ ${v.fuel.toFixed(1)}L · 🔧 ${Math.round(v.damage)}% · 🛢️ ${Math.round(v.oil??100)}%${v.tireFlat?' · 🛞 FURADO':''}`;
     $('damageBar').style.width=clamp(v.damage,0,100)+'%';
+    const rb=$('rpmBar'); if(rb){ rb.style.width=clamp((v.rpm||0)*100,0,100)+'%'; rb.classList.toggle('redline',(v.rpm||0)>0.92); }
   } else $('fuelBox').classList.add('hidden');
   // missão atual
   const q=APP.quest;
@@ -335,6 +342,8 @@ export function renderPhone(appId){
     html+=`<div class="ph-card"><h3>⚙️ Configurações</h3>
       <label>Volume <input type="range" min="0" max="100" value="${Math.round((s.settings.volume??0.7)*100)}" data-set="volume"></label>
       <label>Qualidade gráfica <select data-set="quality"><option ${s.settings.quality==='alta'?'selected':''} value="alta">Alta</option><option ${s.settings.quality==='media'?'selected':''} value="media">Média</option><option ${s.settings.quality==='baixa'?'selected':''} value="baixa">Baixa</option></select></label>
+      <label>Marchas <select data-set="gearmode"><option ${s.settings.gearMode!=='manual'?'selected':''} value="auto">Automático</option><option ${s.settings.gearMode==='manual'?'selected':''} value="manual">Manual (. e , trocam · X = embreagem)</option></select></label>
+      <label>Controle de tração <select data-set="traction"><option ${s.settings.traction!==false?'selected':''} value="true">Ligado</option><option ${s.settings.traction===false?'selected':''} value="false">Desligado</option></select></label>
       <label>Clima <select data-set="weather"><option value="auto">Automático</option><option ${s.weather==='sol'?'selected':''} value="sol">Ensolarado</option><option ${s.weather==='nublado'?'selected':''} value="nublado">Nublado</option><option ${s.weather==='chuva'?'selected':''} value="chuva">Chuva</option><option ${s.weather==='tempestade'?'selected':''} value="tempestade">Tempestade</option></select></label>
       <button class="btn primary block" data-act="save-now">💾 Salvar agora</button>
       <button class="btn block" data-act="help-open">🎮 Controles</button>

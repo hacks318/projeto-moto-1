@@ -28,10 +28,20 @@ export function makeVehicleMesh(key, color){
   const paint = mat(color,{r:0.3,m:0.65});
   const darkGlass = mat(0x10202e,{r:0.12,m:0.8});
   const chrome = mat(0xd7dde3,{r:0.15,m:0.9});
+  // painel + volante (visiveis na camera de interior)
+  function addDashboard(z, y){
+    const dash = box(1.5,0.22,0.45,0x1c2126,0,y,z); dash.castShadow=false; g.add(dash);
+    const screen = box(0.5,0.3,0.05,0x0d2f45,0.15,y+0.22,z-0.12,{e:0x1e88e5,ei:0.9}); screen.rotation.x=-0.25; screen.castShadow=false; g.add(screen);
+    const gauge = box(0.55,0.12,0.04,0x111111,-0.38,y+0.16,z-0.1,{e:0xff7043,ei:0.7}); gauge.rotation.x=-0.25; gauge.castShadow=false; g.add(gauge);
+    const wheelM = new THREE.Mesh(new THREE.TorusGeometry(0.21,0.035,8,20), mat(0x212121,{r:0.7,m:0.1}));
+    wheelM.position.set(-0.38,y+0.05,z-0.42); wheelM.rotation.x=-0.45; wheelM.name='steeringWheel'; g.add(wheelM);
+    const column = cyl(0.03,0.03,0.4,0x333333,-0.38,y-0.02,z-0.28,Math.PI/2.6,0); g.add(column);
+  }
   if(key==='caminhao'){
     g.add(box(2.4,2.2,2.2,color,0,1.55,2.6,{mat:paint})); // cabine (frente +Z)
     g.add(box(2.25,0.9,0.15,0x10202e,0,2.0,3.72,{mat:darkGlass}));
     g.add(box(2.3,0.35,0.3,0x212121,0,0.75,3.8));
+    addDashboard(3.15, 1.62);
     g.add(box(2.5,2.9,5.6,0xf5f5f5,0,1.95,-1.6)); // baú
     g.add(box(2.52,0.5,5.62,color,0,3.15,-1.6,{mat:paint}));
     [[-1.05,3.1],[1.05,3.1],[-1.05,-0.6],[1.05,-0.6],[-1.05,-2.4],[1.05,-2.4]].forEach(p=>{
@@ -94,6 +104,7 @@ export function makeVehicleMesh(key, color){
       const lb2 = box(0.55,0.14,0.26,0x2979ff,0.3,1.85,0.1,{e:0x2979ff,ei:2}); lb2.name='lightbarB';
       g.add(lb,lb2);
     }
+    addDashboard(pickup?1.98:(sport?0.52:0.98), pickup?1.38:1.3);
     if(sport){
       g.add(box(1.95,0.1,0.5,0x212121,0,1.12,-L/2-0.1)); // aerofólio
       g.add(box(0.08,0.25,0.3,0x212121,-0.7,0.98,-L/2-0.05)); g.add(box(0.08,0.25,0.3,0x212121,0.7,0.98,-L/2-0.05));

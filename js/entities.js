@@ -18,6 +18,10 @@ export function createVehicle(scene, model, opt={}){
     fuel: opt.fuel ?? spec.tank, damage: opt.damage||0,
     owned: !!opt.owned, driver: opt.driver||'parked', plate: opt.plate || ('ABC-'+String(1000+vehSeq)),
     upgrades: opt.upgrades || {motor:0,freio:0,pneu:0},
+    // --- fisica secao 5: vetor de velocidade, marchas, mecanica ---
+    vel:null, gear:1, rpm:0.25, shiftTimer:0, oil:opt.oil ?? 100, brakeWear:opt.brakeWear ?? 100,
+    tireFlat:!!opt.tireFlat, pitchVis:0, rollVis:0, leanVis:0, wheelie:0, stoppie:0, slip:0,
+    fallen:0, fallSide:1, fallPitch:0, instability:0, _lx:undefined, _lz:undefined, _physT:0, _fallHurt:false,
     radius: Math.max(spec.wid, spec.len*0.32),
     ai: opt.ai || {},
     honkCd: rand(4,20),
@@ -31,53 +35,192 @@ export function angleLerp(a,b,t){
 }
 export function angleDiff(a,b){ let d=(b-a)%(Math.PI*2); if(d>Math.PI)d-=Math.PI*2; if(d<-Math.PI)d+=Math.PI*2; return d; }
 
-// Física de direção usada por jogador e IA
+// ---------- Fisica secao 5: marchas, embreagem, RPM, tracao, inercia/derrapagem ----------
+// Usada por jogador e IA. opts: {wet, handbrake, frontBrake (0..1), wheelie(bool),
+//   clutch(bool), shift(+1/-1), gearMode('auto'|'manual'), tractionControl(bool), consumeFuel}
+const GEAR_RATIOS = [0.18, 0.32, 0.47, 0.63, 0.80, 1.0];
+export function gearLabel(e){ return e.gear<0 ? 'R' : (e.gear===0 ? 'N' : String(e.gear)); }
+export function knockFall(e, side=1, pitch=0){
+  if(!e || e.fallen>0) return;
+  e.fallen = 1.5; e.fallSide = side>=0?1:-1; e.fallPitch = pitch;
+  e.wheelie = 0; e.stoppie = 0; e.instability = 0; e._fallHurt = true;
+}
+
 export function drivePhysics(e, throttle, brake, steer, dt, opts={}){
-  const spec=e.spec;
-  const up=e.upgrades||{motor:0,freio:0,pneu:0};
-  const topMs = (spec.top*(1+up.motor*0.08)) / 3.6;
-  const gripMul = opts.wet? 0.62 : 1;
-  const accel = spec.accel*(1+up.motor*0.12)*(1-(e.damage/140))*(throttle>0?1:0);
-  if(throttle>0){
-    e.speed += accel*throttle*dt * Math.max(0, 1 - Math.abs(e.speed)/topMs);
-  } else if(throttle<0) { // ré
-    e.speed += throttle*spec.accel*0.6*dt;
-  }
-  if(brake>0){
-    const b = spec.brake*(1+up.freio*0.15)*gripMul;
-    if(e.speed>0.3) e.speed -= b*brake*dt;
-    else if(e.speed<-0.3) e.speed += b*brake*dt;
-    else e.speed=0;
-  }
-  // arrasto + rolamento
-  e.speed -= e.speed*0.35*dt*(spec.type==='truck'||spec.type==='ambulance'?0.5:1);
-  if(Math.abs(e.speed)>topMs) e.speed = Math.sign(e.speed)*topMs;
-  if(Math.abs(e.speed)<0.02 && throttle===0) e.speed=0;
-  const going = e.speed;
-  const steerMax = clamp(2.4/Math.max(1,Math.abs(going)*0.35),0.12,1.6) * (spec.type.startsWith('moto')||spec.model==='scooter'?1.25:1);
-  const steerRate = 2.2*(1+up.pneu*0.1)*gripMul;
-  e.steerVis = clamp(steer, -1,1);
-  if(Math.abs(going)>0.15){
-    e.heading += steer * steerMax * clamp(going/ (spec.len*1.4), -1.4, 1.4) * dt * steerRate*0.55 * Math.sign(going>=0?1:-1) * (going<0?-1:1) * (going<0?-1:1);
-    // simplificação estável:
-    e.heading = e.heading; // (acima já aplicado)
-  }
-  const f=forwardOf(e.heading);
-  e.mesh.position.x += f.x*e.speed*dt;
-  e.mesh.position.z += f.z*e.speed*dt;
-  e.mesh.rotation.y = e.heading;
-  // rodas + inclinação de moto
-  const spin = e.speed*dt/0.35;
-  e.mesh.userData.wheels?.forEach(w=>{ w.rotation.x += spin; });
+  const spec = e.spec;
+  const up = e.upgrades || {motor:0, freio:0, pneu:0};
   const isMoto = spec.type==='moto';
-  if(isMoto) e.mesh.rotation.z = -e.steerVis*clamp(Math.abs(e.speed)/28,0,1)*0.38;
-  else e.mesh.rotation.z = -e.steerVis*clamp(Math.abs(e.speed)/30,0,1)*0.045;
-  e.mesh.rotation.x = clamp((spec.type==='truck'?0.01:0.02),0,1) * (throttle>0? -0.4*throttle : throttle*0.3) * clamp(Math.abs(e.speed)/20,0,1);
-  if(e.speed!==0 && throttle===0 && brake===0 && opts.coastBrake!==false){
-    // freio motor suave
+  const topMs = (spec.top*(1+up.motor*0.08)) / 3.6;
+  const wet = !!opts.wet;
+  e._physT = (e._physT||0) + dt;
+
+  // vetor de velocidade (inercia): inicializa / ressincroniza apos teleporte
+  if(!e.vel) e.vel = {x:0, z:0};
+  const fC0 = forwardOf(e.heading);
+  if(e._lx === undefined || Math.hypot(e.mesh.position.x-e._lx, e.mesh.position.z-e._lz) > 14){
+    e.vel = {x:fC0.x*(e.speed||0), z:fC0.z*(e.speed||0)};
   }
-  // consumo
-  if(opts.consumeFuel!==false && e.speed!==0){ e.fuel -= Math.abs(throttle)*spec.cons*dt*0.9; if(e.fuel<0)e.fuel=0; }
+
+  // --- queda: desliza ate parar, moto tomba ---
+  if(e.fallen > 0){
+    e.fallen -= dt;
+    const k = Math.exp(-2.8*dt); e.vel.x *= k; e.vel.z *= k;
+    e.mesh.position.x += e.vel.x*dt; e.mesh.position.z += e.vel.z*dt;
+    e.mesh.rotation.y = e.heading;
+    e.mesh.rotation.z += ((e.fallSide*1.42) - e.mesh.rotation.z) * Math.min(1, dt*9);
+    e.mesh.rotation.x += ((e.fallPitch||0) - e.mesh.rotation.x) * Math.min(1, dt*9);
+    e.mesh.userData.wheels?.forEach(w=>{ w.rotation.x += e.vel.x*dt*0.1; });
+    const f2 = forwardOf(e.heading);
+    e.speed = e.vel.x*f2.x + e.vel.z*f2.z;
+    e._lx = e.mesh.position.x; e._lz = e.mesh.position.z;
+    if(e.fallen <= 0){ e.fallen = 0; e.wheelie = 0; e.stoppie = 0; }
+    return e;
+  }
+
+  // decompoe a velocidade no referencial do veiculo
+  let f = forwardOf(e.heading);
+  let r = {x:Math.cos(e.heading), z:-Math.sin(e.heading)};
+  let vf = e.vel.x*f.x + e.vel.z*f.z;   // longitudinal
+  let vr = e.vel.x*r.x + e.vel.z*r.z;   // lateral (derrapagem)
+
+  // --- marchas / embreagem ---
+  if(e.gear === undefined) e.gear = 1;
+  const manual = opts.gearMode === 'manual';
+  e.shiftTimer = Math.max(0, (e.shiftTimer||0) - dt);
+  if(opts.shift){
+    const ng = clamp(e.gear + opts.shift, -1, GEAR_RATIOS.length);
+    if(ng !== e.gear){ e.gear = ng; e.shiftTimer = 0.22; }
+  }
+  let gearTop = e.gear > 0 ? topMs*GEAR_RATIOS[e.gear-1] : 9;
+  if(!manual && e.gear > 0){
+    if(vf > gearTop*0.94 && e.gear < GEAR_RATIOS.length){
+      e.gear++; e.shiftTimer = Math.max(e.shiftTimer, 0.25); gearTop = topMs*GEAR_RATIOS[e.gear-1];
+    } else if(throttle >= 0 && vf < gearTop*0.34 && e.gear > 1){
+      e.gear--; e.shiftTimer = Math.max(e.shiftTimer, 0.2); gearTop = topMs*GEAR_RATIOS[e.gear-1];
+    }
+  }
+  const clutchOn = !!opts.clutch || e.shiftTimer > 0;
+  e.clutchOn = clutchOn;
+
+  // --- giro (RPM) ---
+  let rpmTarget;
+  if(e.gear <= 0) rpmTarget = 0.22 + Math.abs(throttle)*0.6;
+  else {
+    const frac = clamp(vf/Math.max(1, gearTop), 0, 1.15);
+    rpmTarget = clutchOn ? 0.2 + 0.8*Math.max(0, throttle) : 0.3 + 0.78*frac;
+  }
+  e.rpm = clamp((e.rpm||0.25) + (rpmTarget-(e.rpm||0.25))*Math.min(1, dt*8), 0.12, 1.08);
+
+  // --- forca do motor ---
+  const dmgMul = clamp(1 - e.damage/240, 0.4, 1);
+  const oilMul = ((e.oil ?? 100) < 25) ? 0.78 : 1;
+  const wheelspin = throttle > 0.65 && e.gear >= 1 && e.gear <= 2 && vf < gearTop*0.55;
+  e.wheelspin = wheelspin;
+  let engForce = 0;
+  if(e.fuel > 0 && !clutchOn){
+    if(throttle > 0){
+      const curve = 0.55 + 0.65*Math.sin(Math.PI*clamp(e.rpm, 0.05, 1));
+      engForce = spec.accel*(1+up.motor*0.12)*dmgMul*oilMul*curve*throttle;
+      if(wheelspin && opts.tractionControl !== false){ engForce *= 0.45; e.rpm = Math.min(e.rpm, 0.85); }
+      else if(wheelspin){ e.rpm = Math.min(1.06, e.rpm + dt*1.6); }
+      engForce *= Math.max(0.12, 1 - Math.max(0, vf)/Math.max(1, topMs)*0.75); // taper pela vel. maxima geral
+      if(manual && vf >= gearTop) engForce = 0; // limitador
+    } else if(throttle < 0){
+      if(vf > 0.4) engForce = -spec.brake*(1+up.freio*0.15)*0.9*Math.abs(throttle); // freando com a re
+      else { e.gear = -1; engForce = -spec.accel*0.55*Math.abs(throttle)*Math.max(0, 1-Math.abs(vf)/9); }
+    }
+  }
+  vf += engForce*dt;
+
+  // --- freios (dianteiro/traseiro) + desgaste ---
+  const brakeWearMul = 0.55 + 0.45*clamp(e.brakeWear ?? 100, 0, 100)/100;
+  const brakeBase = spec.brake*(1+up.freio*0.15)*(wet?0.8:1)*brakeWearMul;
+  let brakeForce = brakeBase*clamp(brake, 0, 1.5);
+  if(isMoto && opts.frontBrake) brakeForce += brakeBase*1.3*clamp(opts.frontBrake,0,1.5); // freio dianteiro e o freio forte da moto
+  if(opts.handbrake) brakeForce += brakeBase*0.55;
+  if(brakeForce > 0){
+    const dec = brakeForce*dt;
+    vf -= Math.sign(vf)*Math.min(Math.abs(vf), dec);
+    if(Math.abs(vf) > 0.5) e.brakeWear = clamp((e.brakeWear ?? 100) - Math.abs(vf)*dt*0.045*clamp(brake,0,1.5), 0, 100);
+  }
+
+  // arrasto + freio-motor (embreagem engatada, sem acelerador)
+  vf -= vf*0.3*dt;
+  if(throttle <= 0 && !clutchOn && vf > 0.3) vf -= Math.min(vf-0.3, 2.4*dt);
+  if(Math.abs(vf) < 0.03 && throttle === 0 && brake === 0) vf = 0;
+  // teto por marcha
+  if(e.gear > 0) vf = Math.min(vf, gearTop*1.03); else vf = Math.max(vf, -9.5);
+  vf = clamp(vf, -topMs, topMs);
+
+  // --- direcao (guinada) ---
+  e.steerVis = clamp(steer, -1, 1);
+  const speedAbs = Math.abs(vf);
+  const authority = clamp(speedAbs/6, 0, 1.15);
+  let yaw = steer * (isMoto?2.05:1.55) * authority / (1+speedAbs*0.09);
+  if(opts.handbrake) yaw *= 1.5;
+  if(wet) yaw *= 0.9;
+  if(e.tireFlat && speedAbs > 3) yaw += Math.sin(e._physT*9)*0.05*Math.min(1, speedAbs/18); // puxa p/ o lado furado
+  if(speedAbs > 0.2) e.heading += yaw*dt*(vf >= 0 ? 1 : -1) * (e.tireFlat?0.9:1);
+  e.heading = angleNorm(e.heading);
+
+  // --- grip lateral / derrapagem ---
+  let grip = spec.grip*(1+up.pneu*0.12)*(wet?0.62:1)*(e.tireFlat?0.5:1);
+  if(opts.handbrake) grip *= 0.3;
+  if(wheelspin && opts.tractionControl === false) grip *= 0.72;
+  vr *= Math.exp(-grip*dt);
+  e.slip = vr;
+
+  // recompoe no referencial anterior ao giro (inercia) e move
+  e.vel.x = f.x*vf + r.x*vr;
+  e.vel.z = f.z*vf + r.z*vr;
+  e.mesh.position.x += e.vel.x*dt;
+  e.mesh.position.z += e.vel.z*dt;
+  e.speed = vf;
+
+  // --- consumo, oleo e desgaste do motor ---
+  if(opts.consumeFuel !== false){
+    const load = Math.abs(throttle)*(clutchOn?0.5:1);
+    e.fuel = clamp(e.fuel - load*spec.cons*(0.35+(e.rpm||0.3))*dt*1.5, 0, spec.tank);
+  }
+  e.oil = clamp((e.oil ?? 100) - dt*(0.008 + Math.abs(throttle)*(e.rpm||0.3)*0.022)*(spec.type==='truck'?1.5:1), 0, 100);
+  if(e.oil <= 0) e.damage = clamp(e.damage + dt*1.4, 0, 100);
+
+  // --- visual: inclinacao, empinada, stoppie, suspensao ---
+  const latG = clamp(Math.abs(yaw)*Math.abs(vf)/9.8, 0, 1.4);
+  e.leanVis = (e.leanVis||0) + ((isMoto? clamp(-steer*clamp(speedAbs/30,0,1)*0.6,-0.9,0.9) : clamp(-steer*speedAbs*0.004,-0.12,0.12)) - (e.leanVis||0))*Math.min(1, dt*8);
+  if(isMoto){
+    if(opts.wheelie && throttle > 0.4 && vf > 2 && vf < 26 && e.gear >= 1 && e.gear <= 3 && !clutchOn)
+      e.wheelie = clamp(e.wheelie + dt*0.95, 0, 0.85);
+    else e.wheelie = clamp(e.wheelie - dt*1.9, 0, 0.85);
+    if(opts.frontBrake > 0.4 && vf > 10) e.stoppie = clamp(e.stoppie + dt*1.5, 0, 0.8);
+    else e.stoppie = clamp(e.stoppie - dt*2.2, 0, 0.8);
+    let inst = 0;
+    if(e.wheelie > 0.55) inst += (e.wheelie-0.55)*2.4;
+    if(e.stoppie > 0.45) inst += (e.stoppie-0.45)*2.6;
+    if(latG > 0.95) inst += (latG-0.95)*1.8;
+    if(e.tireFlat && speedAbs > 14) inst += 0.3;
+    e.instability = clamp((e.instability||0) + (inst > 0 ? inst*dt : -dt*1.6), 0, 1.2);
+    if(e.instability >= 1){
+      const side = latG > 0.8 ? (steer>=0?1:-1) : (steer>=0?1:-1);
+      knockFall(e, side, e.wheelie > e.stoppie ? -0.9 : (e.stoppie > 0.3 ? 0.9 : 0));
+    }
+  } else { e.wheelie = 0; e.stoppie = 0; }
+
+  e.mesh.rotation.y = e.heading;
+  const spin = vf*dt/0.35;
+  e.mesh.userData.wheels?.forEach(w=>{ w.rotation.x += spin; });
+  const pitchSquat = clamp(-engForce*0.004, -0.07, 0.09);
+  if(isMoto){
+    e.mesh.rotation.z = -e.leanVis;
+    e.mesh.rotation.x = -e.wheelie + e.stoppie + pitchSquat*0.5;
+  } else {
+    e.mesh.rotation.z = -e.leanVis;
+    e.mesh.rotation.x = pitchSquat + (opts.handbrake?0:0);
+  }
+  e.pitchVis = e.mesh.rotation.x;
+  const swheel = e.mesh.getObjectByName('steeringWheel');
+  if(swheel) swheel.rotation.z = -e.steerVis*1.3;
+  e._lx = e.mesh.position.x; e._lz = e.mesh.position.z;
   return e;
 }
 

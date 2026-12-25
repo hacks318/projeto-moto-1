@@ -42,7 +42,11 @@ tela cheia e funciona offline após o primeiro carregamento.
 | `E` | Interagir · entrar/sair de veículo · pegar entregas |
 | `P` | Celular (banco, empregos, missões, multas...) |
 | `M` | Mapa completo + GPS |
-| `H` / `R` / `L` / `C` | Buzina · estação de rádio · faróis · câmera |
+| `H` / `R` / `L` / `C` | Buzina · estação de rádio · faróis · distância da câmera |
+| `V` | Câmera: 3ª pessoa → guidão → interior → foto 📸 |
+| `.` / `,` (manual) | Subir / descer marcha · `X` embreagem · `T` controle de tração |
+| `Shift` | Correr (a pé) · empinar (moto) / nitro (carro) |
+| `Espaço` | Moto: freio dianteiro · Carro: freio de mão (derrapa) |
 | Mouse | Arrastar gira a câmera · roda dá zoom |
 | `Esc` | Fechar telas / pausar |
 
