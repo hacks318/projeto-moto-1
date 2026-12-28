@@ -1,5 +1,6 @@
 // PROJETO MOTO 1 — construção do mundo aberto 3D
 import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { ROAD_XS, HIGHWAY, POIS, WORLD } from './data.js';
 import { clamp } from './state.js';
 
@@ -50,10 +51,14 @@ export function createWorld(renderer){
     x.fillStyle='#ffca28'; for(let y=0;y<h;y+=64) x.fillRect(w/2-3,y,6,36);
   },1,40);
   const roadTexH = roadTex.clone(); roadTexH.rotation=Math.PI/2; roadTexH.center.set(0.5,0.5); roadTexH.needsUpdate=true;
-  const grassTex = canvasTex(256,256,(x,w,h)=>{
+  const grassTex = canvasTex(512,512,(x,w,h)=>{
     x.fillStyle='#5d8a4a'; x.fillRect(0,0,w,h);
-    for(let i=0;i<2600;i++){ const g=90+rnd()*80|0; x.fillStyle=`rgb(${g*0.55|0},${g},${g*0.5|0})`; x.fillRect(rnd()*w,rnd()*h,3,3); }
-  },60,60);
+    for(let i=0;i<90;i++){ const g=70+rnd()*70|0; x.fillStyle=`rgba(${g*0.5|0},${g},${g*0.42|0},0.35)`; x.beginPath(); x.ellipse(rnd()*w,rnd()*h,20+rnd()*50,10+rnd()*30,rnd()*3,0,7); x.fill(); }
+    for(let i=0;i<9000;i++){ const g=80+rnd()*110|0; x.fillStyle=`rgb(${g*0.5|0},${g},${g*0.42|0})`; x.fillRect(rnd()*w,rnd()*h,2,3+rnd()*4); }
+    x.strokeStyle='rgba(46,94,40,0.8)'; x.lineWidth=1;
+    for(let i=0;i<2200;i++){ const px=rnd()*w, py=rnd()*h; x.beginPath(); x.moveTo(px,py); x.lineTo(px+(rnd()-0.5)*3, py-3-rnd()*5); x.stroke(); }
+    for(let i=0;i<140;i++){ x.fillStyle=rnd()>0.5?'rgba(255,235,160,0.85)':'rgba(255,255,255,0.7)'; x.beginPath(); x.arc(rnd()*w,rnd()*h,1.6,0,7); x.fill(); }
+  },170,170);
   const sidewalkMat = new THREE.MeshStandardMaterial({color:0x9aa0a3, roughness:0.95});
   const facadeTexs = [0xffffff,0xffe0b2,0xbbdefb,0xf8bbd0,0xdcedc8,0xede7f6].map((tint,i)=>{
     return canvasTex(256,512,(x,w,h)=>{
@@ -80,6 +85,69 @@ export function createWorld(renderer){
   }
   ROAD_XS.forEach(x=> roadStrip(18, WORLD*2, x, 0, true, roadTex));
   ROAD_XS.forEach(z=> roadStrip(18, WORLD*2, 0, z, false, roadTexH));
+  // estradas de acesso à praia sul e ao porto leste (seção 3)
+  roadStrip(18, 160, 0, 620, true, roadTex);
+  roadStrip(18, 220, 660, 0, false, roadTexH);
+  // areia + mar (WATER_ZONES em data.js: sul z>=655, leste x>=745)
+  {
+    const sandMat=new THREE.MeshStandardMaterial({color:0xe8d29a,roughness:1});
+    const sand=new THREE.Mesh(new THREE.PlaneGeometry(1600,90),sandMat);
+    sand.rotation.x=-Math.PI/2; sand.position.set(0,0.03,625); sand.receiveShadow=true; scene.add(sand);
+    const sand2=new THREE.Mesh(new THREE.PlaneGeometry(90,1600),sandMat);
+    sand2.rotation.x=-Math.PI/2; sand2.position.set(705,0.03,0); sand2.receiveShadow=true; scene.add(sand2);
+    const waterMat=new THREE.MeshStandardMaterial({color:0x1e88c7,roughness:0.15,metalness:0.1,transparent:true,opacity:0.88});
+    const sea=new THREE.Mesh(new THREE.PlaneGeometry(1600,260),waterMat);
+    sea.rotation.x=-Math.PI/2; sea.position.set(0,0.09,790); sea.receiveShadow=true; scene.add(sea);
+    const sea2=new THREE.Mesh(new THREE.PlaneGeometry(170,1600),waterMat);
+    sea2.rotation.x=-Math.PI/2; sea2.position.set(830,0.09,0); sea2.receiveShadow=true; scene.add(sea2);
+    // píer de madeira na praia + cais do porto
+    const wood=new THREE.MeshStandardMaterial({color:0xb08968,roughness:0.9});
+    const pier=new THREE.Mesh(new THREE.BoxGeometry(6,0.5,55),wood); pier.position.set(-40,0.5,672); pier.castShadow=pier.receiveShadow=true; scene.add(pier);
+    const quay=new THREE.Mesh(new THREE.BoxGeometry(45,1.2,160),new THREE.MeshStandardMaterial({color:0x90a4ae,roughness:0.9}));
+    quay.position.set(758,0.6,-120); quay.castShadow=quay.receiveShadow=true; scene.add(quay);
+  }
+  // ---- ruas do Sketchfab ("Low Poly Road Pack", CC Attribution) sobre as vias procedurais
+  const sketchfabRoads=new THREE.Group(); sketchfabRoads.name='sketchfabRoads'; scene.add(sketchfabRoads);
+  (async()=>{
+    try{
+      const gltf=await new GLTFLoader().loadAsync('assets/sketchfab/models/chao-fcab38/scene.gltf');
+      const find=n=>{ let f=null; gltf.scene.traverse(o=>{ if(!f&&o.name===n) f=o; }); return f; };
+      const straight=find('RoadFullNoSideWalks'), cross=find('AllTurns');
+      if(!straight) return;
+      const addTiles=(tile,placements)=>{
+        const wrap=new THREE.Group(); wrap.add(tile.clone(true)); scene.add(wrap); wrap.updateMatrixWorld(true);
+        const box=new THREE.Box3().setFromObject(wrap);
+        const size=box.getSize(new THREE.Vector3()), center=box.getCenter(new THREE.Vector3());
+        const s=18/Math.max(size.x,size.z,0.001);
+        const norm=new THREE.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z).multiply(new THREE.Matrix4().makeScale(s,s,s));
+        const buckets=new Map(); const inv=new THREE.Matrix4().copy(wrap.matrixWorld).invert();
+        wrap.traverse(o=>{
+          if(!o.isMesh) return;
+          const rel=new THREE.Matrix4().multiplyMatrices(norm, new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld));
+          const geo=o.geometry.clone(); geo.applyMatrix4(rel);
+          const mat=o.material; const key=(mat?.name||'m')+'_'+geo.attributes.position.count;
+          if(!buckets.has(key)) buckets.set(key,{geo,mat});
+        });
+        scene.remove(wrap);
+        for(const {geo,mat} of buckets.values()){
+          const inst=new THREE.InstancedMesh(geo,mat,placements.length);
+          placements.forEach((m,i)=>inst.setMatrixAt(i,m));
+          inst.instanceMatrix.needsUpdate=true; inst.receiveShadow=true; inst.castShadow=false;
+          sketchfabRoads.add(inst);
+        }
+      };
+      const M=(x,y,z,ry)=>new THREE.Matrix4().compose(new THREE.Vector3(x,y,z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0,ry,0)), new THREE.Vector3(1,1,1));
+      const straightPlacements=[];
+      ROAD_XS.forEach(x=>{ for(let z=-591;z<=591;z+=18) straightPlacements.push(M(x,0.055,z,0)); });
+      ROAD_XS.forEach(z=>{ for(let x=-591;x<=591;x+=18) straightPlacements.push(M(x,0.055,z,Math.PI/2)); });
+      addTiles(straight,straightPlacements);
+      if(cross){
+        const crossPlacements=[];
+        ROAD_XS.forEach(x=>ROAD_XS.forEach(z=>crossPlacements.push(M(x,0.062,z,0))));
+        addTiles(cross,crossPlacements);
+      }
+    }catch(e){ /* sem Sketchfab: ficam só as ruas procedurais */ }
+  })();
   // rodovia anel
   const hwTex = canvasTex(256,256,(x,w,h)=>{
     x.fillStyle='#2c3034'; x.fillRect(0,0,w,h);
@@ -116,6 +184,59 @@ export function createWorld(renderer){
   {
     const lake=new THREE.Mesh(new THREE.CircleGeometry(55,28), new THREE.MeshStandardMaterial({color:0x29b6f6,roughness:0.15,metalness:0.1}));
     lake.rotation.x=-Math.PI/2; lake.position.set(500,0.06,-470); lake.scale.set(1.4,0.75,1); scene.add(lake);
+  }
+  // ---- seção 3/10/11: pedágios, radares, pistas esportivas, serra e porto
+  {
+    const tollMat=new THREE.MeshStandardMaterial({color:0x455a64,roughness:0.85});
+    const boothMat=new THREE.MeshStandardMaterial({color:0xf5f5f5,roughness:0.7});
+    const stripeMat=new THREE.MeshStandardMaterial({color:0xffc107,roughness:0.6,emissive:0x664d00,emissiveIntensity:0.4});
+    [[-60,548,0],[548,-60,Math.PI/2]].forEach(([x,z,ry])=>{
+      const g=new THREE.Group(); g.position.set(x,0,z); g.rotation.y=ry; scene.add(g);
+      const lane=new THREE.Mesh(new THREE.BoxGeometry(30,0.12,10),stripeMat); lane.position.y=0.1; lane.receiveShadow=true; g.add(lane);
+      [-8.5,8.5].forEach(dx=>{
+        const b=new THREE.Mesh(new THREE.BoxGeometry(3,2.8,3),boothMat); b.position.set(dx,1.4,6); b.castShadow=b.receiveShadow=true; g.add(b);
+        const armM=new THREE.Mesh(new THREE.BoxGeometry(6,0.18,0.3),stripeMat); armM.position.set(dx>0?5.6:-5.6,2.4,2); armM.rotation.y=dx>0?-0.5:0.5; g.add(armM);
+        colliders.push({x:x+dx*(ry?0:1),z:z+6*(ry?1:0),hw:ry?1.8:0.4,hd:ry?2.2:1.8});
+      });
+      const canopy=new THREE.Mesh(new THREE.BoxGeometry(24,0.3,12),tollMat); canopy.position.y=4.2; canopy.castShadow=true; g.add(canopy);
+    });
+    // radares: poste + câmera virada para a pista
+    const radarMat=new THREE.MeshStandardMaterial({color:0x37474f,roughness:0.6,metalness:0.5});
+    [[548,180],[-548,-220],[180,548],[-160,-548],[0,120],[-120,-60],[120,-120]].forEach(([x,z])=>{
+      const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.16,4.4,8),radarMat); pole.position.set(x+11,2.2,z); pole.castShadow=true; scene.add(pole);
+      const cam=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.45,0.5),radarMat); cam.position.set(x+11,4,z); cam.castShadow=true; scene.add(cam);
+    });
+    // arrancada: faixa escura 400 m na rodovia norte (x=120)
+    const dragMat=new THREE.MeshStandardMaterial({color:0x1c1f22,roughness:0.85});
+    const drag=new THREE.Mesh(new THREE.PlaneGeometry(14,400),dragMat);
+    drag.rotation.x=-Math.PI/2; drag.position.set(120,0.07,-348); drag.receiveShadow=true; scene.add(drag);
+    const lineMat=new THREE.MeshBasicMaterial({color:0xffffff});
+    [-548,-348,-148].forEach(z=>{ const l=new THREE.Mesh(new THREE.PlaneGeometry(14,2.4),lineMat); l.rotation.x=-Math.PI/2; l.position.set(120,0.09,z); scene.add(l); });
+    // motocross: terra batida + rampas na serra noroeste
+    const dirtMat=new THREE.MeshStandardMaterial({color:0x8d6e4f,roughness:1});
+    const mt=new THREE.Mesh(new THREE.PlaneGeometry(190,190),dirtMat);
+    mt.rotation.x=-Math.PI/2; mt.position.set(-492,0.04,-492); mt.receiveShadow=true; scene.add(mt);
+    [[-450,-470],[-400,-520],[-520,-520],[-540,-440],[-492,-492]].forEach(([x,z])=>{
+      const ramp=new THREE.Mesh(new THREE.ConeGeometry(9,3.2,4),dirtMat); ramp.position.set(x,1.6,z); ramp.rotation.y=Math.PI/4; ramp.castShadow=ramp.receiveShadow=true; scene.add(ramp);
+    });
+    // praça de manobras: asfalto circular com faixas
+    const plaza=new THREE.Mesh(new THREE.CircleGeometry(45,32),new THREE.MeshStandardMaterial({color:0x3a3f44,roughness:0.9}));
+    plaza.rotation.x=-Math.PI/2; plaza.position.set(492,0.05,132); plaza.receiveShadow=true; scene.add(plaza);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(20,22,32),new THREE.MeshBasicMaterial({color:0xffc107}));
+    ring.rotation.x=-Math.PI/2; ring.position.set(492,0.07,132); scene.add(ring);
+    // serra: morro grande no noroeste com mirante
+    const hillMat=new THREE.MeshStandardMaterial({color:0x6d8a58,roughness:1});
+    const hill=new THREE.Mesh(new THREE.ConeGeometry(85,42,7),hillMat); hill.position.set(-560,21,-560); hill.castShadow=hill.receiveShadow=true; scene.add(hill);
+    const mirante=new THREE.Mesh(new THREE.BoxGeometry(10,1.2,10),new THREE.MeshStandardMaterial({color:0x78909c,roughness:0.9}));
+    mirante.position.set(-492,0.6,-492); mirante.castShadow=mirante.receiveShadow=true; scene.add(mirante);
+    // porto leste: contêineres coloridos
+    const contColors=[0xc62828,0x1565c0,0x2e7d32,0xef6c00,0x6a1b9a,0x00838f];
+    for(let i=0;i<14;i++){
+      const cx=724+(i%2)*8, cz=-260+Math.floor(i/2)*36;
+      const c=new THREE.Mesh(new THREE.BoxGeometry(7,2.8,13),new THREE.MeshStandardMaterial({color:contColors[i%contColors.length],roughness:0.7,metalness:0.3}));
+      c.position.set(cx,1.4+(i%3===0?2.8:0),cz); c.castShadow=c.receiveShadow=true; scene.add(c);
+      colliders.push({x:cx,z:cz,hw:3.9,hd:6.9});
+    }
   }
 
   // ---- quarteirões / prédios / casas
@@ -307,25 +428,70 @@ export function createWorld(renderer){
     const head=new THREE.Mesh(new THREE.SphereGeometry(0.24,8,8),hm); head.position.set(x,6.05,z); scene.add(head); lampHeads.push(hm);
   }
 
-  // ---- interior de casa (teleporte) em área isolada (900,900)
+  // ---- interior de casa (teleporte) em área isolada (900,900): quarto, sala, cozinha, banheiro, garagem ----
   const interior = new THREE.Group();
+  const interiorColliders = [];
   {
     const wallMat=new THREE.MeshStandardMaterial({color:0xf3e5d8,roughness:0.9});
-    const floor=new THREE.Mesh(new THREE.BoxGeometry(16,0.3,12), new THREE.MeshStandardMaterial({color:0x8d6e63,roughness:0.8})); floor.position.set(900,0.15,900); interior.add(floor);
+    const woodMat=new THREE.MeshStandardMaterial({color:0x8d6e63,roughness:0.8});
+    const tileMat=new THREE.MeshStandardMaterial({color:0xb0bec5,roughness:0.6});
+    const bathMat=new THREE.MeshStandardMaterial({color:0x81d4fa,roughness:0.5});
+    const floor=new THREE.Mesh(new THREE.BoxGeometry(24,0.3,16), woodMat); floor.position.set(900,0.15,900); floor.receiveShadow=true; interior.add(floor);
+    const kitchenFloor=new THREE.Mesh(new THREE.BoxGeometry(7,0.34,5), tileMat); kitchenFloor.position.set(908.5,0.16,894.5); interior.add(kitchenFloor);
+    const bathFloor=new THREE.Mesh(new THREE.BoxGeometry(5.5,0.34,6), bathMat); bathFloor.position.set(909.2,0.16,905); interior.add(bathFloor);
+    const rug=new THREE.Mesh(new THREE.BoxGeometry(4.4,0.36,3.2), new THREE.MeshStandardMaterial({color:0xb71c1c,roughness:1})); rug.position.set(899,0.17,898.5); interior.add(rug);
     const mkWall=(w,h,d,x,y,z,m)=>{ const mm=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); mm.position.set(x,y,z); mm.castShadow=mm.receiveShadow=true; interior.add(mm); return mm; };
-    mkWall(16,3.4,0.4,900,1.7,894,wallMat); mkWall(16,3.4,0.4,900,1.7,906,wallMat);
-    mkWall(0.4,3.4,12,892,1.7,900,wallMat); mkWall(0.4,3.4,6,908,1.7,897,wallMat); mkWall(0.4,3.4,4,908,1.7,904,wallMat);
-    const ceil=mkWall(16,0.3,12,900,3.55,900,wallMat);
-    // móveis
-    const sofa=new THREE.Mesh(new THREE.BoxGeometry(3,0.9,1.2), new THREE.MeshStandardMaterial({color:0x1565c0,roughness:0.9})); sofa.position.set(897,0.75,897); interior.add(sofa);
-    const tv=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.3,0.12), new THREE.MeshStandardMaterial({color:0x10202e,emissive:0x224466,emissiveIntensity:0.7})); tv.position.set(897,1.9,894.5); interior.add(tv);
-    const bed=new THREE.Mesh(new THREE.BoxGeometry(1.8,0.6,2.6), new THREE.MeshStandardMaterial({color:0xffffff})); bed.position.set(905,0.6,897); interior.add(bed);
-    const blanket=new THREE.Mesh(new THREE.BoxGeometry(1.85,0.25,1.6), new THREE.MeshStandardMaterial({color:0xc62828})); blanket.position.set(905,0.85,897.4); interior.add(blanket);
-    const table=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.12,1.4), new THREE.MeshStandardMaterial({color:0x6d4c41})); table.position.set(900,1.05,902); interior.add(table);
-    [[-1,-0.5],[1,-0.5],[-1,0.5],[1,0.5]].forEach(o=>{ const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.9,6),table.material); leg.position.set(900+o[0],0.55,902+o[1]); interior.add(leg); });
-    const fridge=new THREE.Mesh(new THREE.BoxGeometry(1.1,2.4,1), new THREE.MeshStandardMaterial({color:0xe0e0e0,roughness:0.4,metalness:0.5})); fridge.position.set(903.5,1.5,905); interior.add(fridge);
-    const lampM=new THREE.MeshStandardMaterial({color:0xfff59d,emissive:0xffee88,emissiveIntensity:1.5});
-    const il=new THREE.PointLight(0xffe0b2,1.4,30); il.position.set(900,3,900); interior.add(il);
+    const iCol=(x,z,hw,hd)=>interiorColliders.push({x,z,hw,hd});
+    // paredes externas (porta leste em z 899..901; abertura p/ garagem na parede norte x 904..906)
+    mkWall(16,3.4,0.4,896,1.7,892,wallMat); mkWall(6,3.4,0.4,909,1.7,892,wallMat);
+    mkWall(24,3.4,0.4,900,1.7,908,wallMat);
+    mkWall(0.4,3.4,16,888,1.7,900,wallMat);
+    mkWall(0.4,3.4,7,912,1.7,895.5,wallMat); mkWall(0.4,3.4,7,912,1.7,904.5,wallMat);
+    mkWall(24,0.3,16,900,3.55,900,wallMat);
+    // divisoria do quarto (x=895, porta z 898.5..902.5)
+    mkWall(0.35,3.4,6.5,895,1.7,895.25,wallMat); mkWall(0.35,3.4,5.5,895,1.7,905.25,wallMat);
+    iCol(895,895.25,0.4,3.4); iCol(895,905.25,0.4,2.9);
+    // banheiro (SE): divisoria norte z=902 e oeste x=906.5 com porta
+    mkWall(5.5,3.4,0.35,909.25,1.7,902,wallMat);
+    mkWall(0.35,3.4,2,906.5,1.7,903,wallMat); mkWall(0.35,3.4,2.5,906.5,1.7,906.75,wallMat);
+    iCol(909.25,902,2.9,0.4); iCol(906.5,903,0.4,1.1); iCol(906.5,906.75,0.4,1.4);
+    // garagem anexa ao norte (x 900..912, z 884..892)
+    const gFloor=new THREE.Mesh(new THREE.BoxGeometry(12,0.3,8), new THREE.MeshStandardMaterial({color:0x78909c,roughness:0.9})); gFloor.position.set(906,0.15,888); interior.add(gFloor);
+    mkWall(0.4,3.2,8,900,1.6,888,wallMat); mkWall(0.4,3.2,8,912,1.6,888,wallMat); mkWall(12,3.2,0.4,906,1.6,884,wallMat);
+    const roller=new THREE.Mesh(new THREE.BoxGeometry(6,2.6,0.15), new THREE.MeshStandardMaterial({color:0x90a4ae,roughness:0.5,metalness:0.7}));
+    roller.position.set(904,1.5,884.1); interior.add(roller);
+    for(let i=0;i<5;i++){ const slat=new THREE.Mesh(new THREE.BoxGeometry(6,0.08,0.05), new THREE.MeshStandardMaterial({color:0x607d8b})); slat.position.set(904,0.55+i*0.5,884.2); interior.add(slat); }
+    const toolCab=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.6,0.8), new THREE.MeshStandardMaterial({color:0xc62828,roughness:0.6})); toolCab.position.set(901.4,1.1,885.2); interior.add(toolCab); iCol(901.4,885.2,1.2,0.6);
+    [[0,0],[1.2,0.4]].forEach(o=>{ const tire=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.16,8,16), new THREE.MeshStandardMaterial({color:0x151515,roughness:0.95})); tire.rotation.x=Math.PI/2; tire.position.set(910+o[0],0.35+o[1]*0.5,885.4); interior.add(tire); });
+    // quarto: cama + criado + guarda-roupa fixo
+    const bed=new THREE.Mesh(new THREE.BoxGeometry(2.0,0.65,3.0), new THREE.MeshStandardMaterial({color:0xffffff})); bed.position.set(890.8,0.62,896.5); bed.castShadow=true; interior.add(bed); iCol(890.8,896.5,1.1,1.6);
+    const blanket=new THREE.Mesh(new THREE.BoxGeometry(2.05,0.28,1.9), new THREE.MeshStandardMaterial({color:0xc62828})); blanket.position.set(890.8,0.9,897.3); interior.add(blanket);
+    const headboard=new THREE.Mesh(new THREE.BoxGeometry(2.0,1.4,0.18), woodMat); headboard.position.set(890.8,1.1,895.1); interior.add(headboard);
+    const wardrobe=new THREE.Mesh(new THREE.BoxGeometry(1.3,2.8,2.6), new THREE.MeshStandardMaterial({color:0x6d4c41,roughness:0.8})); wardrobe.position.set(889.2,1.7,902.5); wardrobe.castShadow=true; interior.add(wardrobe); iCol(889.2,902.5,0.8,1.4);
+    // sala: sofa + TV + abajur
+    const sofa=new THREE.Mesh(new THREE.BoxGeometry(3.2,0.95,1.3), new THREE.MeshStandardMaterial({color:0x1565c0,roughness:0.9})); sofa.position.set(899,0.78,897.5); sofa.castShadow=true; interior.add(sofa); iCol(899,897.5,1.7,0.8);
+    const tv=new THREE.Mesh(new THREE.BoxGeometry(2.6,1.5,0.12), new THREE.MeshStandardMaterial({color:0x10202e,emissive:0x2a6cb4,emissiveIntensity:0.9})); tv.position.set(899,1.9,892.7); interior.add(tv);
+    const tvStand=new THREE.Mesh(new THREE.BoxGeometry(2.8,0.5,0.5), woodMat); tvStand.position.set(899,0.55,893.1); interior.add(tvStand);
+    // cozinha: bancada, fogao (4 bocas), pia, geladeira
+    const counter=new THREE.Mesh(new THREE.BoxGeometry(5.2,1.7,1.2), new THREE.MeshStandardMaterial({color:0xeceff1,roughness:0.5})); counter.position.set(908.6,1.15,893.1); counter.castShadow=true; interior.add(counter); iCol(908.6,893.4,2.7,0.8);
+    const stove=new THREE.Mesh(new THREE.BoxGeometry(1.5,0.08,1.1), new THREE.MeshStandardMaterial({color:0x151515})); stove.position.set(909.3,2.03,893.1); interior.add(stove);
+    [[-0.35,-0.25],[0.35,-0.25],[-0.35,0.25],[0.35,0.25]].forEach(o=>{ const b=new THREE.Mesh(new THREE.CylinderGeometry(0.17,0.17,0.04,14), new THREE.MeshStandardMaterial({color:0x37474f})); b.position.set(909.3+o[0],2.08,893.1+o[1]); interior.add(b); });
+    const fridge=new THREE.Mesh(new THREE.BoxGeometry(1.2,2.4,1.1), new THREE.MeshStandardMaterial({color:0xe0e0e0,roughness:0.35,metalness:0.5})); fridge.position.set(911.2,1.5,895.6); fridge.castShadow=true; interior.add(fridge); iCol(911.2,895.6,0.7,0.7);
+    // mesa de jantar + cadeiras
+    const table=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.12,1.5), new THREE.MeshStandardMaterial({color:0x6d4c41})); table.position.set(902,1.05,902); table.castShadow=true; interior.add(table); iCol(902,902,1.4,0.9);
+    [[-1,-0.5],[1,-0.5],[-1,0.5],[1,0.5]].forEach(o=>{ const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,0.9,6),table.material); leg.position.set(902+o[0],0.55,902+o[1]); interior.add(leg); });
+    // banheiro: chuveiro de vidro, vaso, pia
+    const glass=new THREE.Mesh(new THREE.BoxGeometry(1.7,2.6,1.7), new THREE.MeshStandardMaterial({color:0x81d4fa,transparent:true,opacity:0.3,roughness:0.15}));
+    glass.position.set(910.9,1.6,906.9); interior.add(glass); iCol(910.9,906.9,0.95,0.95);
+    const showerHead=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.2,0.12,10), new THREE.MeshStandardMaterial({color:0xbdbdbd,metalness:0.7,roughness:0.3}));
+    showerHead.position.set(910.9,2.75,906.9); interior.add(showerHead);
+    const toilet=new THREE.Mesh(new THREE.BoxGeometry(0.7,0.95,0.75), new THREE.MeshStandardMaterial({color:0xffffff})); toilet.position.set(907.6,0.75,905.8); interior.add(toilet); iCol(907.6,905.8,0.5,0.5);
+    // placas das zonas
+    const mkSign=(txt,x,y,z,ry)=>{ const s=new THREE.Mesh(new THREE.PlaneGeometry(2.6,0.65), new THREE.MeshBasicMaterial({map:signTexture(txt,'#37474f'),side:THREE.DoubleSide})); s.position.set(x,y,z); s.rotation.y=ry; interior.add(s); };
+    mkSign('QUARTO',891.5,2.7,908.2,Math.PI); mkSign('SALA',899,2.7,908.2,Math.PI);
+    mkSign('COZINHA',908.5,2.7,908.2,Math.PI); mkSign('BANHO',909.2,2.7,902.3,0); mkSign('GARAGEM',906,2.9,884.3,0);
+    const il=new THREE.PointLight(0xffe0b2,1.6,34); il.position.set(900,3,900); interior.add(il);
+    const il2=new THREE.PointLight(0xffe0b2,1.0,22); il2.position.set(906,2.9,888); interior.add(il2);
     window.__interiorLight=il;
   }
   scene.add(interior);
@@ -431,7 +597,7 @@ export function createWorld(renderer){
     if(window.__planeRef) { /* avião parado no pátio */ }
   }
 
-  return { scene, camera, sun, hemi, colliders, poiSigns, trafficLights, markers, rain, interior,
+  return { scene, camera, sun, hemi, colliders, poiSigns, trafficLights, markers, rain, interior, interiorColliders, sketchfabRoads,
     lightState, update, lampHeads,
     isNearIntersection(x,z){ return ROAD_XS.some(r=>Math.abs(x-r)<13) && ROAD_XS.some(r=>Math.abs(z-r)<13); },
     nearestIntersection(x,z){

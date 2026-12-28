@@ -17,6 +17,7 @@ const check = (name, cond, extra='') => { results.push(`${cond?'PASS':'FAIL'} ${
 await page.goto('http://127.0.0.1:8765/game.html', {waitUntil:'domcontentloaded', timeout:60000});
 await wait(4500);
 await page.click('#btnPlay');
+await page.evaluate(()=>{ const c=document.getElementById('charCreate'); if(c && !c.classList.contains('hidden')){ document.getElementById('charName').value='Teste'; document.getElementById('charStart').click(); } });
 await wait(800);
 await ev(()=>window.APP.player.pos.set(11,0,75));
 await wait(600);
@@ -116,7 +117,7 @@ check('tire-fix troca pneu (precisa saldo)', await ev(()=>window.APP.playerVehic
 await ev(()=>window.APP.onUIAction('oil-change'));
 check('oil-change troca oleo', await ev(()=>window.APP.playerVehicleEnt.oil>95));
 await ev(()=>window.APP.state.save());
-check('save persiste oleo/pneu/freios', await ev(()=>{ const raw=JSON.parse(localStorage.getItem('projetoMoto1SaveV1')); const v=raw.vehicles.find(x=>x.id===window.APP.playerVehicleEnt.id); return !!v && v.oil!==undefined && v.brakeWear!==undefined; }));
+check('save persiste oleo/pneu/freios', await ev(()=>{ const k=localStorage.getItem('projetoMoto1Slot')||'slot1'; const rawS=localStorage.getItem('projetoMoto1Save_'+k)||localStorage.getItem('projetoMoto1SaveV1'); const raw=JSON.parse(rawS); const v=raw.vehicles.find(x=>x.id===window.APP.playerVehicleEnt.id); return !!v && v.oil!==undefined && v.brakeWear!==undefined; }));
 
 console.log('ERROS:', errors.length? [...new Set(errors)].slice(0,8).join('\n') : 'nenhum');
 const fails = results.filter(r=>r.startsWith('FAIL')).length;

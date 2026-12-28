@@ -1,0 +1,11 @@
+Model Information:
+* title:	Low Poly Character
+* source:	https://sketchfab.com/3d-models/low-poly-character-ef743f4cd0944e33be40a64564991391
+* author:	OWrightstuff (https://sketchfab.com/OWrightstuff)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Low Poly Character" (https://sketchfab.com/3d-models/low-poly-character-ef743f4cd0944e33be40a64564991391) by OWrightstuff (https://sketchfab.com/OWrightstuff) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

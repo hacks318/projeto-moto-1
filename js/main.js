@@ -1,21 +1,33 @@
 // PROJETO MOTO 1 — núcleo do jogo: jogador, física, polícia, missões, empregos, economia, eventos e loop
 import * as THREE from '../vendor/three.module.js';
-import { GameState, clamp, rand, pick, lerp } from './state.js';
+import { GameState, clamp, rand, pick, lerp, slotKey } from './state.js';
 import { AudioEngine } from './audio.js';
 import { createWorld, collideCircle } from './world.js';
-import { makeVehicleMesh, makePerson, animatePerson } from './models.js';
+import { makeVehicleMesh, makePerson, animatePerson, loadGLBModel, GLB_VEHICLES } from './models.js';
 import { createVehicle, drivePhysics, forwardOf, angleDiff, angleNorm, angleLerp, TrafficSystem, PedSystem, knockFall } from './entities.js';
-import { VEHICLES, POIS, JOBS, STORY, FOODS, OUTFITS, PROPERTIES, DISTRICTS, RACE_CPS, ACHIEVEMENTS, NEWS_TEMPLATES, fmtBRL, HIGHWAY, WORLD } from './data.js';
+import { VEHICLES, POIS, JOBS, STORY, FOODS, OUTFITS, PROPERTIES, DISTRICTS, RACE_CPS, ACHIEVEMENTS, NEWS_TEMPLATES, FURNITURE_CATALOG, FURN_SLOTS, DRAG_START, DRAG_END, MX_CPS, STUNT_ZONE, RADARS, BUSINESSES_DEF, DAILY_CHALLENGES, fmtBRL, HIGHWAY, WORLD } from './data.js';
 import * as UI from './ui.js';
 const notify = UI.notify;
 
 const $=id=>document.getElementById(id);
-const state=new GameState();
+const state=new GameState(localStorage.getItem('projetoMoto1Slot')||'slot1');
 const hadSave=state.load();
 const S=state.s;
 // defaults novos (secoes futuras) sem quebrar saves antigos
 S.settings.gearMode = S.settings.gearMode==='manual' ? 'manual' : 'auto';
 if(S.settings.traction === undefined) S.settings.traction = true;
+if(S.settings.creative === undefined) S.settings.creative = false;
+if(S.settings.wallpaper === undefined) S.settings.wallpaper = 'padrao';
+if(S.hygiene === undefined) S.hygiene = 90;
+S.work = S.work || {jobId:null, status:'idle', shiftMin:0, earnedToday:0, gigsDone:0, rating:5, history:[], offer:null, lastDay:S.day};
+S.license = S.license || {level:0, points:0};
+S.daily = S.daily || {day:0, done:{}};
+S.calls = S.calls || []; S.photos = S.photos || []; S.collectibles = S.collectibles || [];
+S.businesses = S.businesses || {}; S.friendships = S.friendships || {};
+S.furniture = S.furniture || []; S.ownedOutfits = S.ownedOutfits || {};
+S.accessories = S.accessories || {glasses:false, cap:0, gloves:0};
+if(S.fridgeDay === undefined) S.fridgeDay = 0;
+if(S.stoveAt === undefined) S.stoveAt = -9999;
 
 const renderer=new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
 renderer.setSize(innerWidth,innerHeight);
@@ -41,12 +53,31 @@ function applyOutfit(){
   const o=outfitDef(), u=playerMesh.userData;
   u.torso.material.color.set(o.shirt); u.armL.material.color.set(o.shirt); u.armR.material.color.set(o.shirt);
   u.legL.material.color.set(o.pants); u.legR.material.color.set(o.pants);
-  u.head.material.color.set(o.skin);
+  u.head.material.color.set(S.character?.skin ?? o.skin);
   // sapatos
   playerMesh.children.forEach(c=>{ if(c.geometry?.parameters?.width===0.17) c.material.color.set(o.shoes); });
   if(u.helmet){ u.helmet.children.forEach((c,i)=>{ if(i===0) c.material.color.set(o.helmet); }); }
 }
+// cabelos alternativos da criacao de personagem (secao 1)
+const hairLongMesh=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.62,0.09), new THREE.MeshStandardMaterial({color:0x3e2723,roughness:0.9}));
+hairLongMesh.position.set(0,1.42,-0.17); hairLongMesh.castShadow=true; hairLongMesh.visible=false; playerMesh.add(hairLongMesh);
+const hairMohawkMesh=new THREE.Mesh(new THREE.BoxGeometry(0.09,0.28,0.36), new THREE.MeshStandardMaterial({color:0x3e2723,roughness:0.9}));
+hairMohawkMesh.position.set(0,1.95,0); hairMohawkMesh.castShadow=true; hairMohawkMesh.visible=false; playerMesh.add(hairMohawkMesh);
+function applyCharacter(c){
+  c = c || S.character || {skin:0xf2c79b, hair:0x3e2723, style:'curto'};
+  const u=playerMesh.userData;
+  if(u.head) u.head.material.color.set(c.skin);
+  if(u.hair){ u.hair.material.color.set(c.hair); }
+  hairLongMesh.material.color.set(c.hair);
+  hairMohawkMesh.material.color.set(c.hair);
+  const st=c.style||'curto';
+  if(u.hair) u.hair.visible = (st==='curto');
+  hairLongMesh.visible = (st==='longo');
+  hairMohawkMesh.visible = (st==='moicano');
+}
 applyOutfit();
+applyCharacter();
+applyAccessories();
 
 const player={ pos:playerMesh.position, heading:S.heading||0, speedKmh:0, inVehicle:false, walkPhase:0, moving:0 };
 let playerEnt=null; // veículo atual
@@ -58,8 +89,21 @@ let elapsed=0;
 
 // ---------- veículos do mundo ----------
 const traffic=new TrafficSystem(scene,world);
-traffic.spawnInitial(26);
+traffic.spawnInitial(34);
 const peds=new PedSystem(scene); peds.spawnInitial(46);
+// personagens 3D do Sketchfab (CC Attribution) parados em pontos movimentados da cidade
+const sketchfabPeople=[];
+(async()=>{ try{
+  const spots=[[64,-366],[-54,-126],[8,126],[-64,138],[250,-54],[366,66],[-34,644],[254,314],[134,-54],[-250,-126],[58,374],[-486,-246]];
+  for(let i=0;i<spots.length;i++){
+    const url=i%2? 'assets/sketchfab/models/personagem-ef743f/scene.gltf' : 'assets/sketchfab/models/personagem-f035ea/scene.gltf';
+    const m=await loadGLBModel(url,1.75,1.75);
+    m.position.set(spots[i][0],0,spots[i][1]); m.rotation.y=rand(0,Math.PI*2);
+    m.userData.baseRot=m.rotation.y;
+    m.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
+    scene.add(m); sketchfabPeople.push(m);
+  }
+}catch(e){} })();
 const ownedEnts=[], parkedEnts=[], policeEnts=[], tempEnts=[];
 function cloneMats(mesh){ mesh.traverse(o=>{ if(o.isMesh) o.material=o.material.clone(); }); }
 function attachDriver(ent){
@@ -71,21 +115,26 @@ function attachDriver(ent){
   ent.mesh.add(d); ent.driverMesh=d;
 }
 traffic.vehicles.forEach(attachDriver);
+traffic.vehicles.forEach(e=>applyGLBModel(e)); // tráfego também roda com modelos Sketchfab
 // veículos do jogador (salvos)
 S.vehicles.forEach(v=>{
-  const e=createVehicle(scene,v.model,{id:v.id,color:v.color,x:v.x,z:v.z,heading:v.heading,fuel:v.fuel,damage:v.damage,upgrades:v.upgrades,owned:true,driver:'parked',plate:v.plate,oil:v.oil??100,brakeWear:v.brakeWear??100,tireFlat:!!v.tireFlat});
+  const e=createVehicle(scene,v.model,{id:v.id,color:v.color,x:v.x,z:v.z,heading:v.heading,fuel:v.fuel,damage:v.damage,upgrades:v.upgrades,owned:true,driver:'parked',plate:v.plate,oil:v.oil??100,brakeWear:v.brakeWear??100,tireFlat:!!v.tireFlat,exhaustLvl:v.exhaustLvl||0,suspLvl:v.suspLvl||0,neon:v.neon||0,decal:v.decal||0,dirt:v.dirt||0,rimColor:v.rimColor||0,km:v.km||0});
   cloneMats(e.mesh); ownedEnts.push(e); attachDriver(e); e.driverMesh.visible=false;
+  e.kmAccum=v.km||0;
+  applyVehicleCosmetics(e);
+  applyGLBModel(e);
 });
 // estacionados roubáveis / cenário
 {
   const spots=[[-108,60],[108,-180],[-300,108],[180,300],[-180,-300],[360,108],[-60,480],[480,-180],[-420,180],[240,-420],[-492,-60],[60,-420]];
   spots.forEach(([x,z],i)=>{
-    const model=pick(['carro_popular','moto_popular','caminhonete','scooter','carro_sedan']);
+    const model=pick(['carro_popular','moto_popular','caminhonete','scooter','carro_sedan','moto_harley','moto_classica','carro_coupe','carro_muscle','carro_esporte']);
     const e=createVehicle(scene,model,{x:x+rand(-4,4),z:z+rand(-3,3),heading:pick([0,Math.PI/2,Math.PI,-Math.PI/2]),driver:'parked'});
     cloneMats(e.mesh); attachDriver(e); if(e.driverMesh) e.driverMesh.visible=false;
     parkedEnts.push(e);
   });
 }
+parkedEnts.forEach(e=>applyGLBModel(e));
 // polícia patrulha
 function spawnPolice(x,z,heading){
   const e=createVehicle(scene,'viatura',{x,z,heading,driver:'police',ai:{cruise:rand(14,18)}});
@@ -104,7 +153,8 @@ function syncOwned(){
   ownedEnts.forEach(e=>{
     const rec=S.vehicles.find(v=>v.id===e.id); if(!rec) return;
     rec.x=e.mesh.position.x; rec.z=e.mesh.position.z; rec.heading=e.heading; rec.fuel=e.fuel; rec.damage=e.damage; rec.color=e.color; rec.upgrades=e.upgrades;
-    rec.oil=e.oil??100; rec.brakeWear=e.brakeWear??100; rec.tireFlat=!!e.tireFlat;
+    rec.oil=e.oil??100; rec.brakeWear=e.brakeWear??100; rec.tireFlat=!!e.tireFlat; rec.km=e.kmAccum||rec.km||0; rec.plate=e.plate||rec.plate;
+    rec.exhaustLvl=e.exhaustLvl||0; rec.suspLvl=e.suspLvl||0; rec.neon=e.neon||0; rec.decal=e.decal||0; rec.dirt=e.dirt||0; rec.rimColor=e.rimColor||0;
   });
   S.pos={x:player.pos.x,z:player.pos.z}; S.heading=player.heading;
 }
@@ -163,6 +213,7 @@ function recalcStars(){
   S.wanted = pts<=0?0:clamp(Math.ceil(pts/3),1,5);
 }
 function addInfraction(kind,label,points,fine){
+  if(S.settings.creative) return; // modo criativo: sem multas/procurado
   const now=elapsed;
   if(infCoold[kind] && now-infCoold[kind]<9) return;
   infCoold[kind]=now;
@@ -185,6 +236,15 @@ function detectInfractions(dt){
     speedTimer+=dt;
     if(speedTimer>1.6){ addInfraction('speed_'+Math.floor(kmh/20),`Excesso de velocidade (${Math.round(kmh)} km/h, limite ${limit})`, kmh>limit+55?2:1, kmh>limit+55?420:220); speedTimer=-4; }
   } else speedTimer=Math.max(0,speedTimer-dt);
+  // radares fixos: autuação na hora (seção 10)
+  for(const r of RADARS||[]){
+    const d=Math.hypot(player.pos.x-r.x,player.pos.z-r.z);
+    if(d<16 && kmh>r.limit+8){
+      const key='radar_'+Math.round(r.x)+','+Math.round(r.z);
+      if(!infCoold[key]||elapsed-infCoold[key]>14){ addInfraction(key,`Radar: ${Math.round(kmh)} km/h (limite ${r.limit})`,1,validatedFine(kmh>r.limit+35?380:180)); const lb=playerEnt.mesh.getObjectByName('radarFlash'); }
+      break;
+    }
+  }
   // sinal vermelho ao cruzar centro da interseção
   const inter=world.nearestIntersection(player.pos.x,player.pos.z);
   const key=inter.x+','+inter.z;
@@ -220,6 +280,12 @@ function updateEffects(dt){
     if(e.lightbars?.length){
       const ph=Math.floor(elapsed*6)%2;
       e.lightbars.forEach((m,i)=>{ m.emissiveIntensity=((i+ph)%2===0)?3:0.15; });
+    }
+    if(e.spec.type==='heli'){
+      const spinning = (e===playerEnt && e.fuel>0) || Math.abs(e.speed)>0.5;
+      const sp = spinning? 26 : 3;
+      if(e.mesh.userData.rotorTop) e.mesh.userData.rotorTop.rotation.y += dt*sp;
+      if(e.mesh.userData.tailRotor) e.mesh.userData.tailRotor.rotation.x += dt*sp*1.4;
     }
   });
 }
@@ -338,14 +404,15 @@ function handleCollisions(dt){
   const colliders=world.colliders;
   const inside = player.pos.x>850;
   const clampArea=p=>{
-    if(p.x>880&&p.z>880){ p.x=clamp(p.x,893,907); p.z=clamp(p.z,895,905); }
-    else { p.x=clamp(p.x,-592,592); p.z=clamp(p.z,-592,592); }
+    if(p.x>880&&p.z>880){ p.x=clamp(p.x,889,911); p.z=clamp(p.z,885,907); }
+    else { p.x=clamp(p.x,-820,820); p.z=clamp(p.z,-820,820); }
   };
   // jogador / veículo do jogador
   const body = playerEnt? playerEnt.mesh.position : player.pos;
   const radius = playerEnt? playerEnt.radius : 0.7;
   const prevSpeed = playerEnt? Math.abs(playerEnt.speed): onFootSpeed;
-  const hitB = inside? false : collideCircle(colliders, body, radius);
+  const flyingHigh = playerEnt && playerEnt.spec.type==='heli' && playerEnt.mesh.position.y>7;
+  const hitB = flyingHigh? false : (inside? collideCircle(world.interiorColliders||[], body, radius) : collideCircle(colliders, body, radius));
   clampArea(body);
   if(hitB){
     if(playerEnt){
@@ -576,6 +643,47 @@ function processNewDay(){
     else if(S.bank>=prop.rent){ S.bank-=prop.rent; notes.push(`aluguel ${prop.name} -${fmtBRL(prop.rent)}`); }
     else { delete S.rentedHouses[id]; notes.push(`⚠ despejado de ${prop.name} por falta de pagamento`); notify(`🏠 Você foi despejado de <b>${prop.name}</b> por falta de pagamento do aluguel.`,'bad'); }
   });
+  // financiamento de veiculos: parcela diaria; atraso = apreensao
+  for(const rec of [...S.vehicles]){
+    const fin=rec.fin; if(!fin||fin.left<=0) continue;
+    if(S.money>=fin.per){ S.money-=fin.per; notes.push(`financiamento ${rec.plate} -${fmtBRL(fin.per)}`); }
+    else if(S.bank>=fin.per){ S.bank-=fin.per; notes.push(`financiamento ${rec.plate} -${fmtBRL(fin.per)}`); }
+    else {
+      const ent=ownedEnts.find(x=>x.id===rec.id);
+      if(ent){ if(playerEnt===ent) exitVehicle(); scene.remove(ent.mesh); ownedEnts.splice(ownedEnts.indexOf(ent),1); }
+      S.vehicles=S.vehicles.filter(v=>v.id!==rec.id);
+      notify(`🚗 Financiamento atrasado: o veículo <b>${rec.plate}</b> foi <b>apreendido</b> pelo banco.`,'bad');
+      continue;
+    }
+    fin.left--;
+    if(fin.left<=0){ delete rec.fin; notes.push(`financiamento de ${rec.plate} QUITADO 🎉`); }
+  }
+  // higiene afeta reputacao aos poucos (sem punir demais)
+  if((S.hygiene??90)>60) S.reputation=clamp(S.reputation+1,0,100);
+  else if((S.hygiene??90)<20){ S.reputation=clamp(S.reputation-2,0,100); notes.push('🧼 sua higiene está baixa — banho em casa ajuda'); }
+  // contas do imovel proprio (condominio/apartamento pagam taxa maior)
+  Object.keys(S.ownedHouses||{}).forEach(id=>{
+    const prop=PROPERTIES.find(p=>p.id===id); if(!prop) return;
+    const fee=(prop.kind==='Sobrado'||prop.kind==='Apartamento')?250:60;
+    if(S.money>=fee) S.money-=fee;
+    else if(S.bank>=fee) S.bank-=fee;
+    else { S.debt=(S.debt||0)+fee; }
+    notes.push(`contas ${prop.name} ${fmtBRL(fee)}`);
+  });
+  // desafios diários (seção 11): zera progresso do dia anterior
+  S.daily=S.daily||{day:0,done:{},progress:{}};
+  if(S.daily.day!==S.day){ S.daily={day:S.day,done:{},progress:{}}; }
+  // negócios próprios (seção 8): lucro diário menos custos
+  Object.entries(S.businesses||{}).forEach(([id,biz])=>{
+    const def=BUSINESSES_DEF.find(b=>b.id===id); if(!def) return;
+    const gross=Math.round(def.dailyBase*(0.8+Math.random()*0.5)*(1+(biz.employees||0)*0.35));
+    const costs=Math.round(def.wageEach*(biz.employees||0)+def.upkeep);
+    const profit=gross-costs;
+    biz.lastProfit=profit; biz.totalProfit=(biz.totalProfit||0)+profit;
+    S.money+=profit;
+    notes.push(`${def.icon} ${def.name}: lucro ${fmtBRL(profit)} (receita ${fmtBRL(gross)}, custos ${fmtBRL(costs)})`);
+  });
+  S.daily.done=S.daily.done||{}; S.daily.progress=S.daily.progress||{};
   if(notes.length){ pushNews('Finanças: '+notes.join(' · ')+'.'); notify('☀️ Novo dia! '+notes.join(' · '),'money'); }
   S.lastDaily=S.day;
 }
@@ -602,6 +710,17 @@ function updatePrompt(){
   if(overlaysBlocked()){ UI.setPrompt(null); return; }
   const inside = player.pos.x>850;
   if(inside){
+    const zones=[
+      {x:890.8,z:897,label:'🛏️ Dormir e salvar',fn:()=>sleepAtHouse()},
+      {x:889.2,z:902.5,label:'👕 Guarda-roupa',fn:()=>panelWardrobe()},
+      {x:911.2,z:895.6,label:'🧊 Geladeira',fn:()=>panelFridge()},
+      {x:908.6,z:892.4,label:'🍳 Fogão — cozinhar',fn:()=>cookAtStove()},
+      {x:910.6,z:906.6,label:'🚿 Chuveiro — higiene',fn:()=>showerUse()},
+      {x:899,z:893.5,label:'📺 Assistir TV',fn:()=>tvWatch()},
+    ];
+    let best=null,bd=1e9;
+    zones.forEach(z=>{ const d=Math.hypot(z.x-player.pos.x,z.z-player.pos.z); if(d<bd){bd=d;best=z;} });
+    if(best && bd<3.8){ UI.setPrompt(`<b>E</b> ${best.label}`); currentInteract={fn:best.fn}; return; }
     UI.setPrompt('<b>E</b> Sair de casa');
     currentInteract={fn:()=>exitHouse()};
     return;
@@ -612,7 +731,7 @@ function updatePrompt(){
   if(playerEnt){
     // de dentro do veículo dá para usar posto/oficina/concessionária/garagem/banco/delegacia
     const pn2=poiNear(player.pos,17);
-    if(pn2 && ['posto','oficina','motos','garagem','delegacia','banco'].includes(pn2.poi.kind)){
+    if(pn2 && ['posto','oficina','lava','motos','garagem','delegacia','banco'].includes(pn2.poi.kind)){
       UI.setPrompt(`<b>E</b> ${pn2.poi.name} — ${pn2.poi.desc}`);
       currentInteract={fn:()=>openPoi(pn2.poi)};
       return;
@@ -674,12 +793,114 @@ function exitHouse(){
 }
 function enterHouse(prop){
   insideHouse=prop.id;
-  player.pos.set(906,0,901); player.heading=-Math.PI/2;
+  player.pos.set(910,0,900); player.heading=-Math.PI/2;
   camYaw=player.heading+Math.PI;
   snapCameraBehind();
   UI.hidePanel(); UI.closePhone();
-  notify(`🏠 <b>${prop.name}</b> — sua casa. Descanse: durma no quarto (perto da cama aperte E? use o painel da casa na rua). Saia pela porta leste (E).`);
+  notify(`🏠 <b>${prop.name}</b> — sua casa. Use <b>E</b> na cama, guarda-roupa, geladeira, fogão, chuveiro e TV. Saia pela porta leste.`);
   state.save();
+}
+function absGameMin(){ return S.day*1440+S.timeMin; }
+function sleepAtHouse(){
+  const now=S.timeMin; let adv= now<7*60 ? 7*60-now : (1440-now)+7*60;
+  advanceTimeMinutes(adv);
+  S.energy=100; S.hunger=clamp(S.hunger-18,0,100); S.thirst=clamp(S.thirst-22,0,100); S.health=clamp(S.health+15,0,100); S.hygiene=clamp((S.hygiene??90)-10,0,100);
+  notify('😴 Você dormiu e acordou às 7h renovado. Progresso salvo. Bom dia, Moto City!','good');
+  state.save();
+}
+function panelWardrobe(){
+  UI.showPanel('👕 Guarda-roupa',`
+    <p>Roupas que você já tem são <b>grátis</b> para vestir:</p>
+    ${OUTFITS.map(o=>{ const owned=!!S.ownedOutfits?.[o.id]||S.outfit===o.id;
+      return row(`<span class="swatch" style="background:#${o.helmet.toString(16).padStart(6,'0')}"></span>${o.name} ${S.outfit===o.id?'✅ vestindo':owned?'':''}`, owned?'já é seu':fmtBRL(o.price),
+      S.outfit===o.id?'':owned?`<button class="btn sm primary" data-act="outfit-wear" data-arg="${o.id}">Vestir</button>`:`<button class="btn sm" data-act="outfit-buy" data-arg="${o.id}">Comprar</button>`); }).join('')}
+    <div class="sect">Acessórios</div>
+    ${row('Óculos escuros', S.accessories.glasses?'em uso':'R$ 150', S.accessories.glasses?`<button class="btn sm" data-act="acc-glasses-off">Tirar</button>`:`<button class="btn sm" data-act="acc-glasses">Comprar</button>`)}
+    ${row('Luvas de pilotagem','R$ 90 · várias cores',`<button class="btn sm" data-act="acc-gloves" data-arg="turn">Escolher cor</button>`)}
+    ${row('Boné','R$ 120 · várias cores',`<button class="btn sm" data-act="acc-cap" data-arg="turn">Escolher cor</button>`)}
+    <p class="hint">Estilo também muda a aparência no personagem (criação inicial).</p>`);
+}
+function panelFridge(){
+  const freeToday = S.fridgeDay!==S.day;
+  UI.showPanel('🧊 Geladeira',`
+    <p>Higiene 🧼 ${Math.round(S.hygiene??90)}% · Fome 🍔 ${Math.round(S.hunger)}% · Sede 💧 ${Math.round(S.thirst)}%</p>
+    ${row('Lanche da geladeira', freeToday?'grátis hoje (1x/dia)':'já pegou hoje — compre no mercado',`<button class="btn sm primary" data-act="fridge-snack" ${freeToday?'':'disabled'}>Pegar</button>`)}
+    <div class="sect">Comprar pelo app do mercado</div>
+    ${FOODS.map(f=>row(`${f.name} — <span class="price">${fmtBRL(f.price)}</span>`,`fome +${f.hunger} · sede +${f.thirst}`,`<button class="btn sm" data-act="food-buy" data-arg="${f.id}">Comprar</button>`)).join('')}`);
+}
+function cookAtStove(){
+  if(absGameMin()-(S.stoveAt??-9999)<10){ notify('🍳 Você acabou de cozinhar. Coma primeiro!','bad'); return; }
+  S.stoveAt=absGameMin();
+  advanceTimeMinutes(15);
+  S.hunger=clamp(S.hunger+45,0,100); S.energy=clamp(S.energy+10,0,100); S.hygiene=clamp((S.hygiene??90)-4,0,100);
+  notify('🍳 Comida caseira pronta! Fome e energia recuperadas.','good'); audio.cash(); state.save();
+}
+function showerUse(){
+  advanceTimeMinutes(10);
+  S.hygiene=100; S.energy=clamp(S.energy+5,0,100);
+  notify('🚿 Banho tomado! Higiene 100%. 🧼','good'); state.save();
+}
+function tvWatch(){
+  const news=(APP.getNews?.()||[])[0];
+  const dicas=['Moto City: o melhor horário p/ pegar a rodovia é de manhã cedo.','Dica: beba água antes de pegar estrada longa.','Tio Beto diz: pneu furado? Oficina do Zé resolve na hora.','Eventos de moto costumam rolar nos fins de semana. Fique de olho!'];
+  UI.showDialog('📺 TV — Jornal Moto1',`${S.weather==='sol'?'☀️ Céu limpo em Moto City.':S.weather==='nublado'?'☁️ Céu nublado hoje.':S.weather==='chuva'?'🌧️ Chuva na cidade: pista molhada, gripe menor!':'⛈️ Tempestade! Evite a rodovia.'}\n\n${news?`📰 ${news.text}`:''}\n\n💡 ${pick(dicas)}`,[{label:'Desligar TV',act:'dialog-close',primary:true}]);
+}
+// ---------- moveis posicionaveis (secao 2) ----------
+const furnitureGroup=new THREE.Group(); scene.add(furnitureGroup);
+function makeFurnitureMesh(type){
+  const g=new THREE.Group();
+  const B=(w,h,d,c,x,y,z)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshStandardMaterial({color:c,roughness:0.75})); m.position.set(x,y,z); m.castShadow=true; g.add(m); return m; };
+  if(type==='sofa'){ B(2.4,0.7,1.0,0x6a1b9a,0,0.55,0); B(2.4,0.9,0.3,0x6a1b9a,0,1.05,-0.4); B(0.35,0.8,1.0,0x4a148c,-1.05,0.7,0); B(0.35,0.8,1.0,0x4a148c,1.05,0.7,0); }
+  else if(type==='tv'){ B(2.2,0.5,0.5,0x5d4037,0,0.45,0); const s=B(2.0,1.15,0.1,0x10202e,0,1.35,0); s.material.emissive=new THREE.Color(0x2a6cb4); s.material.emissiveIntensity=0.8; }
+  else if(type==='cama'){ B(1.9,0.5,2.6,0xffffff,0,0.5,0); B(1.95,0.22,1.7,0x00838f,0,0.78,0.3); B(1.9,1.0,0.15,0x5d4037,0,0.9,-1.3); }
+  else if(type==='guarda'){ B(2.0,2.6,0.7,0x6d4c41,0,1.5,0); B(0.06,2.2,0.04,0x3e2723,0,1.5,0.37); }
+  else if(type==='mesa'){ B(2.4,0.12,1.4,0x6d4c41,0,0.95,0); [[-1,-0.5],[1,-0.5],[-1,0.5],[1,0.5]].forEach(o=>B(0.12,0.9,0.12,0x4e342e,o[0],0.45,o[1])); B(0.5,0.7,0.5,0x795548,-1.7,0.55,0); B(0.5,0.7,0.5,0x795548,1.7,0.55,0); }
+  else if(type==='geladeira'){ B(1.2,2.4,1.0,0xdfe5ea,0,1.5,0); B(0.05,1.6,0.08,0x90a4ae,0.45,1.6,0.52); }
+  else if(type==='fogao'){ B(1.6,1.7,1.1,0xeceff1,0,1.15,0); B(1.5,0.07,1.0,0x151515,0,2.02,0); }
+  else if(type==='planta'){ const pot=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.36,0.5,10), new THREE.MeshStandardMaterial({color:0xb71c1c})); pot.position.y=0.55; g.add(pot);
+    const fol=new THREE.Mesh(new THREE.SphereGeometry(0.55,10,8), new THREE.MeshStandardMaterial({color:0x2e7d32,roughness:1})); fol.position.y=1.25; fol.castShadow=true; g.add(fol); }
+  else if(type==='quadro'){ B(1.6,1.1,0.08,0x5d4037,0,1.8,0); const cv2=B(1.4,0.9,0.04,0x1565c0,0,1.8,0.05); }
+  else if(type==='abajur'){ const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.08,1.5,8), new THREE.MeshStandardMaterial({color:0x37474f})); pole.position.y=1.05; g.add(pole);
+    const shade=new THREE.Mesh(new THREE.ConeGeometry(0.45,0.55,12,1,true), new THREE.MeshStandardMaterial({color:0xffecb3,emissive:0xffd54f,emissiveIntensity:0.7,side:THREE.DoubleSide})); shade.position.y=1.95; g.add(shade); }
+  else if(type==='estante'){ B(1.8,2.2,0.45,0x5d4037,0,1.4,0); for(let i=0;i<4;i++){ B(1.6,0.07,0.4,0x8d6e63,0,0.7+i*0.5,0.05); for(let j=0;j<4;j++) B(0.16,0.34,0.3,pick([0xc62828,0x1565c0,0x2e7d32,0xffc107,0x6a1b9a]),-0.6+j*0.4+(i%2)*0.08,0.95+i*0.5,0.08); } }
+  return g;
+}
+function freeFurnSlot(excludeIdx=-1){
+  const used=new Set((S.furniture||[]).filter((f,i)=>i!==excludeIdx).map(f=>f.slot));
+  for(let i=0;i<FURN_SLOTS.length;i++) if(!used.has(i)) return i;
+  return -1;
+}
+function applyFurniture(){
+  while(furnitureGroup.children.length) furnitureGroup.remove(furnitureGroup.children[0]);
+  (S.furniture||[]).forEach(f=>{
+    const m=makeFurnitureMesh(f.type);
+    m.position.set(f.x,0.32,f.z); m.rotation.y=f.rot||0;
+    furnitureGroup.add(m);
+  });
+}
+applyFurniture();
+function applyAccessories(){
+  const acc=S.accessories||{};
+  // oculos
+  let gl=playerMesh.getObjectByName('glassesMesh');
+  if(!gl){
+    gl=new THREE.Mesh(new THREE.BoxGeometry(0.36,0.1,0.05), new THREE.MeshStandardMaterial({color:0x111111,roughness:0.25,metalness:0.4}));
+    gl.name='glassesMesh'; gl.position.set(0,1.66,0.18); playerMesh.add(gl);
+  }
+  gl.visible=!!acc.glasses;
+  // bone
+  let cap=playerMesh.getObjectByName('capMesh');
+  if(!cap){
+    cap=new THREE.Mesh(new THREE.CylinderGeometry(0.21,0.23,0.13,12), new THREE.MeshStandardMaterial({color:0xc62828,roughness:0.8}));
+    cap.name='capMesh'; cap.position.set(0,1.86,0); playerMesh.add(cap);
+    const brim=new THREE.Mesh(new THREE.BoxGeometry(0.3,0.03,0.22), cap.material); brim.position.set(0,1.82,0.24); cap.add(brim);
+  }
+  cap.visible=!!acc.cap;
+  if(acc.cap) cap.material.color.set(acc.cap);
+  // luvas: mangas dos bracos mudam a cor
+  const u=playerMesh.userData;
+  if(u.armL) u.armL.material.color.set(acc.gloves||outfitDef().shirt);
+  if(u.armR) u.armR.material.color.set(acc.gloves||outfitDef().shirt);
 }
 
 // ---------- painéis de estabelecimentos ----------
@@ -698,6 +919,19 @@ function openPoi(poi){
   if(kind==='banco') return panelBanco(poi);
   if(kind==='garagem') return panelGaragem(poi);
   if(kind==='aeroporto') return panelAeroporto(poi);
+  if(kind==='moveis') return panelMoveis(poi);
+  if(kind==='lava') return panelOficina(poi);
+  if(kind==='academia') return panelAcademia(poi);
+  if(kind==='cinema') return panelCinema(poi);
+  if(kind==='shopping') return panelShopping(poi);
+  if(kind==='bombeiros') return panelBombeiros(poi);
+  if(kind==='praia') return panelPraia(poi);
+  if(kind==='porto') return panelPorto(poi);
+  if(kind==='pedagio') return panelPedagio(poi);
+  if(kind==='arrancada') return panelArrancada(poi);
+  if(kind==='motocross') return panelMotocross(poi);
+  if(kind==='manobras') return panelManobras(poi);
+  if(kind==='serra') return panelSerra(poi);
   if(kind==='emprego') return panelEmprego(poi);
   UI.showPanel(poi.name,`<p>${poi.desc}</p>`);
 }
@@ -737,19 +971,199 @@ function panelOficina(poi){
     ${['motor','freio','pneu'].map(k=>{ const lvl=v.upgrades[k]||0; const p=lvl>=3?null:costs[lvl]; const names={motor:'🚀 Motor',freio:'🛑 Freios',pneu:'🛞 Pneus/aderência'};
       return row(`${names[k]} nv.${lvl}`, p?`+performance · ${fmtBRL(p)}`:'nível máximo', p?`<button class="btn" data-act="upgrade" data-arg="${k}">Melhorar</button>`:''); }).join('')}
     `:'<p>Traga um veículo para reparo, pintura e upgrades.</p>'}
+    <div class="sect">Peças e personalização</div>
+    ${v?`
+    <p>🛢️ Óleo ${Math.round(v.oil??100)}% · 🛑 Freios ${Math.round(v.brakeWear??100)}% · 🧼 Sujeira ${Math.round(v.dirt||0)}% · 🛣️ ${Math.round(v.kmAccum||0).toLocaleString('pt-BR')} km</p>
+    ${row('🚿 Lava-rápido','R$ 40 · sujeira reduz a aderência',`<button class="btn sm" data-act="wash" ${(v.dirt||0)<5?'disabled':''}>Lavar</button>`)}
+    ${row(`🔩 Escapamento nv.${v.exhaustLvl||0}`,'+torque e ronco próprio', (v.exhaustLvl||0)>=2?'':`<button class="btn sm" data-act="part-exhaust">Instalar ${fmtBRL([700,1400][v.exhaustLvl||0])}</button>`)}
+    ${row(`🌀 Suspensão nv.${v.suspLvl||0}`,'+aderência nas curvas', (v.suspLvl||0)>=2?'':`<button class="btn sm" data-act="part-susp">Instalar ${fmtBRL([800,1600][v.suspLvl||0])}</button>`)}
+    <p style="margin:8px 0 4px"><b>Neon underglow</b> (${v.neon?'ligado':'desligado'}):</p>
+    <div class="row wrap">${[0xff1744,0x2979ff,0x00e676,0xd500f9,0xffc400].map(c=>`<button class="btn sm" data-act="neon-set" data-arg="${c}"><span class="swatch" style="background:#${c.toString(16).padStart(6,'0')}"></span></button>`).join('')}${v.neon?`<button class="btn sm danger" data-act="neon-off">Desligar</button>`:''}</div>
+    <p style="margin:8px 0 4px"><b>Cor das rodas</b> (R$ 200):</p>
+    <div class="row wrap">${[0x212121,0xd7dde3,0xffc107,0xc62828,0x1565c0].map(c=>`<button class="btn sm" data-act="rim-color" data-arg="${c}"><span class="swatch" style="background:#${c.toString(16).padStart(6,'0')}"></span></button>`).join('')}</div>
+    ${row('🏷️ Adesivos',`estilo atual: ${['sem adesivos','faixas amarelas','chamas'][v.decal||0]}`, `<button class="btn sm" data-act="decal-cycle">Trocar (${(v.decal||0)?'incluído':'R$ 300'})</button>`)}
+    <p style="margin:8px 0 4px"><b>Placa personalizada</b> (R$ 100, máx. 7 letras/números):</p>
+    <div class="row wrap"><input id="plateInput" maxlength="7" value="${v.plate||''}" style="flex:1;padding:9px;border-radius:8px;background:#22344d;color:#fff;border:1px solid #3d5a80;text-transform:uppercase" placeholder="MTO1001"><button class="btn sm primary" data-act="plate-set">Instalar placa</button></div>
+    `:''}
     <div class="sect">Trabalho</div>
     ${row('Vaga: Mecânico','Reboque veículos quebrados para cá',`<button class="btn" data-act="job-start" data-arg="mecanico">Trabalhar</button>`)}
     <p class="hint">Dica: o Sargento da oficina (Tio Beto) te ajuda no comecinho da campanha pelo celular.</p>`);
+}
+// ---------- modelos Sketchfab (GLTF) nos veiculos do jogador ----------
+function applyVehicleCosmetics(ent){
+  if(!ent) return;
+  // escape visual (procedural) + cor das rodas
+  ent.mesh.traverse(o=>{
+    if(o.name==='exhaust'){ const s=1+(ent.exhaustLvl||0)*0.35; o.scale.set(s,s,1); }
+    if(o.name==='rim' && ent.rimColor && o.material?.color) o.material.color.set(ent.rimColor);
+  });
+  // neon embaixo do veiculo
+  const oldNeon=ent.mesh.getObjectByName('neonGlow'); if(oldNeon) ent.mesh.remove(oldNeon);
+  if(ent.neon){
+    const m=new THREE.Mesh(new THREE.BoxGeometry(ent.spec.wid+0.35,0.07,ent.spec.len+0.35),
+      new THREE.MeshStandardMaterial({color:ent.neon, emissive:ent.neon, emissiveIntensity:1.5, transparent:true, opacity:0.5}));
+    m.name='neonGlow'; m.position.y=0.14; ent.mesh.add(m);
+  }
+  // adesivos laterais
+  const oldDec=ent.mesh.getObjectByName('decalGrp'); if(oldDec) ent.mesh.remove(oldDec);
+  if(ent.decal>0 && (ent.spec.type==='carro'||ent.spec.type==='truck')){
+    const grp=new THREE.Group(); grp.name='decalGrp';
+    const col=ent.decal===1?0xffc107:0xff1744;
+    [-1,1].forEach(side=>{
+      const s=new THREE.Mesh(new THREE.BoxGeometry(0.03,0.3,ent.spec.len*0.72), new THREE.MeshStandardMaterial({color:col,roughness:0.4,metalness:0.5}));
+      s.position.set(side*(ent.spec.wid/2+0.02),0.78,0); grp.add(s);
+    });
+    if(ent.decal===2){
+      const hood=new THREE.Mesh(new THREE.BoxGeometry(ent.spec.wid*0.5,0.03,1.2), new THREE.MeshStandardMaterial({color:col,roughness:0.4}));
+      hood.position.set(0,1.06,ent.spec.len*0.28); grp.add(hood);
+    }
+    ent.mesh.add(grp);
+  }
+  // placa personalizada
+  const oldPl=ent.mesh.getObjectByName('plateMesh'); if(oldPl) ent.mesh.remove(oldPl);
+  if(ent.plate && ent.spec.type!=='heli' && ent.spec.type!=='boat'){
+    try{
+      const cv=document.createElement('canvas'); cv.width=256; cv.height=80;
+      const g=cv.getContext('2d');
+      g.fillStyle='#f5f5f5'; g.fillRect(0,0,256,80);
+      g.strokeStyle='#1565c0'; g.lineWidth=8; g.strokeRect(4,4,248,72);
+      g.fillStyle='#10202e'; g.font='bold 42px Arial'; g.textAlign='center'; g.fillText(ent.plate,128,56);
+      const tex=new THREE.CanvasTexture(cv); tex.colorSpace=THREE.SRGBColorSpace;
+      const rearZ = ent.spec.type==='moto'||ent.model==='scooter' ? -1.08 : (ent.spec.type==='jetski'?-1.4:-ent.spec.len/2-0.04);
+      const pm=new THREE.Mesh(new THREE.PlaneGeometry(0.55,0.17), new THREE.MeshBasicMaterial({map:tex}));
+      pm.name='plateMesh'; pm.position.set(0,0.72,rearZ); pm.rotation.y=Math.PI;
+      ent.mesh.add(pm);
+    }catch(e){}
+  }
+}
+async function applyGLBModel(ent){
+  const cfg = GLB_VEHICLES[ent.model];
+  if(!cfg || ent._glbApplied) return;
+  ent._glbApplied = true;
+  try{
+    const wrap = await loadGLBModel(cfg.url, ent.spec.len);
+    wrap.rotation.y = cfg.rotY||0;
+    const drv = ent.driverMesh, drvVis = drv ? drv.visible : false;
+    ent.mesh.clear();
+    ent.mesh.add(wrap);
+    if(drv){ ent.mesh.add(drv); drv.visible = drvVis; }
+    ent.smoke = null;
+    ent.glbWheels = wrap.userData.wheels || [];
+    ent.wheelAxis = cfg.axis || 'x';
+    ent.mesh.userData.wheels = ent.glbWheels;
+    applyVehicleCosmetics(ent);
+  }catch(err){ console.warn('GLB Sketchfab falhou ('+ent.model+'):', err?.message||err); }
+}
+
+// ---------- compra de veiculos (secao 4): a vista, financiado, usado, test drive, criativo ----------
+function purchaseVehicle(modelKey, opts={}){
+  const spec=VEHICLES[modelKey]; if(!spec) return null;
+  const poi=currentPoi||POIS.find(p=>p.id==='concess1');
+  const idx=ownedEnts.length;
+  const e=createVehicle(scene,modelKey,{x:poi.x-14+(idx%3)*7,z:poi.z+2,heading:Math.PI,color:opts.color??spec.color,fuel:spec.tank,damage:opts.damage||0,owned:true,driver:'parked',upgrades:{motor:0,freio:0,pneu:0},plate:opts.plate||('MTO-'+(1000+idx*7))});
+  cloneMats(e.mesh); attachDriver(e); if(e.driverMesh)e.driverMesh.visible=false;
+  e.kmAccum=opts.km||0;
+  ownedEnts.push(e);
+  applyGLBModel(e);
+  applyVehicleCosmetics(e);
+  const rec={id:e.id,model:modelKey,color:e.color,x:e.mesh.position.x,z:e.mesh.position.z,heading:Math.PI,fuel:spec.tank,damage:e.damage,upgrades:{motor:0,freio:0,pneu:0},plate:e.plate,oil:100,brakeWear:100,tireFlat:false,km:opts.km||0,exhaustLvl:0,suspLvl:0,neon:0,decal:0,dirt:0,rimColor:0};
+  if(opts.financing) rec.fin=opts.financing;
+  if(opts.creative) rec.creative=true;
+  S.vehicles.push(rec);
+  return e;
+}
+function ensureUsedOffers(){
+  if(S.usedOffers && S.usedOffers.day===S.day) return S.usedOffers.offers;
+  const buyable=Object.keys(VEHICLES).filter(k=>VEHICLES[k].price>0);
+  const colors=[0xc62828,0x1565c0,0xeeeeee,0x212121,0xffc107,0x2e7d32,0xef6c00,0x00838f];
+  const offers=[];
+  for(let i=0;i<3;i++){
+    const m=pick(buyable);
+    offers.push({model:m, price:Math.round(VEHICLES[m].price*rand(0.45,0.65)), damage:Math.round(rand(12,45)), km:Math.round(rand(18000,125000)), color:pick(colors)});
+  }
+  S.usedOffers={day:S.day, offers};
+  return offers;
+}
+let testDrive=null;
+function startTestDrive(modelKey){
+  const spec=VEHICLES[modelKey]; if(!spec) return;
+  if(testDrive) endTestDrive('trocado');
+  if(playerEnt) exitVehicle();
+  const poi=currentPoi||POIS.find(p=>p.id==='concess1');
+  const e=createVehicle(scene,modelKey,{x:poi.x-4,z:poi.z+8,heading:Math.PI,driver:'parked',color:spec.color,fuel:spec.tank});
+  cloneMats(e.mesh); attachDriver(e); if(e.driverMesh)e.driverMesh.visible=false;
+  e.vel={x:0,z:0};
+  tempEnts.push(e); applyGLBModel(e); testDrive={ent:e, until:elapsed+90, model:modelKey};
+  enterVehicle(e);
+  UI.hidePanel(); UI.closePhone();
+  notify(`🧪 <b>Test drive:</b> ${spec.name} por 90s. Dano acima de 25% será cobrado. Aperte E ao voltar para encerrar.`,'gold');
+}
+function endTestDrive(reason='devolvido'){
+  if(!testDrive) return;
+  const td=testDrive; testDrive=null; const e=td.ent;
+  let cost=0;
+  if(e.damage>25) cost=Math.round((e.damage-25)*12);
+  if(playerEnt===e) exitVehicle();
+  scene.remove(e.mesh);
+  const i=tempEnts.indexOf(e); if(i>=0) tempEnts.splice(i,1);
+  if(cost>0){
+    if(S.money>=cost) S.money-=cost; else if(S.bank>=cost) S.bank-=cost; else S.debt=(S.debt||0)+cost;
+    notify(`🧪 Test drive encerrado (${reason}). Cobrança de danos: ${fmtBRL(cost)}.`,'bad');
+  } else notify(`🧪 Test drive encerrado (${reason}).`,'good');
 }
 function panelConcessionaria(poi){
   const list=Object.entries(VEHICLES).filter(([k,v])=>!v.police && v.price>0);
   const cur=playerEnt;
   const sellVal=cur&&cur.owned? Math.round(cur.spec.price*0.6*(1-cur.damage/160)):0;
+  const used=ensureUsedOffers();
+  const vehBtns=(k,v)=>{
+    const down=Math.round(v.price*0.2), per=Math.round(v.price*0.8*1.05/10);
+    return `<div class="row wrap">
+      <button class="btn sm ${S.money>=v.price?'primary':''}" data-act="buy-vehicle" data-arg="${k}">Comprar ${fmtBRL(v.price)}</button>
+      <button class="btn sm" data-act="buy-financed" data-arg="${k}" title="20% de entrada + 10x de ${fmtBRL(per)}">Financiar</button>
+      ${v.sketchfab?`<button class="btn sm" data-act="view3d" data-arg="${k}">👀 3D</button>`:''}
+      <button class="btn sm" data-act="testdrive" data-arg="${k}">🧪 Testar</button>
+    </div>`;
+  };
   UI.showPanel('🏍️ '+poi.name,`
     ${cur?`<div class="ph-card">No seu veículo (<b>${cur.spec.name}</b>): ${cur.owned?`venda por <b>${fmtBRL(sellVal)}</b> <button class="btn sm danger" data-act="sell-vehicle">Vender</button>`:'<span class="warn">veículo não é seu — venda só o que é seu!</span>'}</div>`:''}
     <div class="sect">Veículos novos</div>
-    ${list.map(([k,v])=>row(`${v.name} — ${fmtBRL(v.price)}`,`${v.top} km/h · ${v.tank}L · ${v.desc}`,`<button class="btn ${S.money>=v.price?'primary':''}" data-act="buy-vehicle" data-arg="${k}">Comprar</button>`)).join('')}
-    <p class="hint">Comprando, o veículo aparece estacionado aqui na frente. Guarde na garagem pública ou na sua casa.</p>`);
+    ${list.map(([k,v])=>row(`${v.name} — ${fmtBRL(v.price)}`,`${v.top} km/h · ${v.tank}L · ${v.seats} lugares · ${v.desc}`,vehBtns(k,v))).join('')}
+    <div class="sect">🛞 Seminovos do dia</div>
+    ${used.map((o,i)=>{ const v=VEHICLES[o.model]; return row(`${v.name} — ${fmtBRL(o.price)}`,`${o.km.toLocaleString('pt-BR')} km · dano ${o.damage}% · ${v.top} km/h`,`<button class="btn sm primary" data-act="buy-used" data-arg="${i}">Comprar</button>`); }).join('')}
+    ${S.settings.creative?`<div class="sect">🎨 Modo criativo (grátis)</div><div class="row wrap">${Object.entries(VEHICLES).map(([k,v])=>`<button class="btn sm" data-act="creative-spawn" data-arg="${k}">${v.name}</button>`).join('')}</div>`:''}
+    <p class="hint">Comprando, o veículo aparece estacionado aqui na frente. Financiamento: 20% de entrada + 10 parcelas diárias (atraso = apreensão). Guarde na garagem pública ou na sua casa — ou chame pelo celular.</p>`);
+}
+function panelMoveis(poi){
+  UI.showPanel('🛋️ '+poi.name,`
+    <p>Compre e posicione na sua casa (qualquer imóvel seu). Depois, no painel do imóvel: girar, mover e vender.</p>
+    ${FURNITURE_CATALOG.map(c=>{ const owned=(S.furniture||[]).filter(f=>f.type===c.id).length;
+      return row(`${c.name} — ${fmtBRL(c.price)}`, owned?`você tem ${owned} em casa`:'',`<button class="btn sm primary" data-act="furn-buy" data-arg="${c.id}">Comprar</button>`); }).join('')}`);
+}
+function panelAcademia(poi){
+  UI.showPanel('🏋️ '+poi.name,`
+    <p>Energia ⚡ ${Math.round(S.energy)}% · Saúde ❤️ ${Math.round(S.health)}% · Higiene 🧼 ${Math.round(S.hygiene??90)}%</p>
+    ${row('Treino completo (30 min)','R$ 25 · +energia +saúde (suja e dá fome)',`<button class="btn sm primary" data-act="gym-train">Treinar</button>`)}
+    <p class="hint">Treinar todo dia melhora sua reputação de atleta. Banho depois do treino!</p>`);
+}
+function panelCinema(poi){
+  const filmes=['Velocidade Máxima 2','O Último Motoboy','Lenda da Rodovia Sul'];
+  UI.showPanel('🍿 '+poi.name,`
+    <p>Sessões de hoje (R$ 35 com pipoca):</p>
+    ${filmes.map(f=>row(`🎬 ${f}`,'sessão + hora e meia de filme',`<button class="btn sm primary" data-act="cinema-watch" data-arg="${f}">Assistir</button>`)).join('')}`);
+}
+function panelShopping(poi){
+  UI.showPanel('🛍️ '+poi.name,`
+    <p>Shopping Central: roupas, mercado e cinema num só lugar. Use o GPS:</p>
+    ${POIS.filter(p=>['roupas','mercado','restaurante','cinema'].includes(p.kind)).map(p=>row(`<b>${p.name}</b>`,p.desc,`<button class="btn sm" data-act="gps-set" data-arg="${p.id}">GPS</button>`)).join('')}
+    <p class="hint">Encontros de moto e eventos acontecem aqui nos fins de semana.</p>`);
+}
+function panelBombeiros(poi){
+  UI.showPanel('🚒 '+poi.name,`
+    <p>Batalhão Central. Emergências acontecem pela cidade — incêndios e resgates.</p>
+    ${row('Vaga: Bombeiro','🚒 Apague incêndios e resgate vítimas',`<button class="btn sm primary" data-act="job-start" data-arg="bombeiro">Trabalhar</button>`)}
+    ${row('Vaga: Socorrista','🚑 Leve pacientes ao hospital',`<button class="btn sm primary" data-act="job-start" data-arg="socorrista">Trabalhar</button>`)}
+    <p class="hint">Precisa de socorro agora? App Emergência › SAMU (192).</p>`);
 }
 function panelFood(poi,note){
   UI.showPanel((poi.kind==='mercado'?'🛒 ':'🍔 ')+poi.name,`
@@ -757,9 +1171,58 @@ function panelFood(poi,note){
     ${FOODS.map(f=>row(`${f.name} — <span class="price">${fmtBRL(f.price)}</span>`,`fome +${f.hunger} · sede +${f.thirst} · energia +${f.energy}`,`<button class="btn primary sm" data-act="food-buy" data-arg="${f.id}">Comprar</button>`)).join('')}`);
 }
 function panelRoupas(poi){
+  const acc=S.accessories||{};
   UI.showPanel('👕 '+poi.name,`
-    <p>Troque de visual e capacete:</p>
-    ${OUTFITS.map(o=>row(`<span class="swatch" style="background:#${o.helmet.toString(16).padStart(6,'0')}"></span>${o.name} ${S.outfit===o.id?'✅':''}`, fmtBRL(o.price),`<button class="btn sm ${S.outfit===o.id?'':'primary'}" data-act="outfit-buy" data-arg="${o.id}">${S.outfit===o.id?'Vestindo':'Vestir'}</button>`)).join('')}`);
+    <p>Roupas, jaquetas, calças, tênis e capacetes (cada visual inclui capacete):</p>
+    ${OUTFITS.map(o=>{ const owned=!!S.ownedOutfits?.[o.id];
+      return row(`<span class="swatch" style="background:#${o.helmet.toString(16).padStart(6,'0')}"></span>${o.name} ${S.outfit===o.id?'✅':''}`, owned?'já é seu':fmtBRL(o.price),`<button class="btn sm ${S.outfit===o.id?'':'primary'}" data-act="outfit-buy" data-arg="${o.id}">${S.outfit===o.id?'Vestindo':owned?'Vestir':'Comprar'}</button>`); }).join('')}
+    <div class="sect">Acessórios</div>
+    ${row('🕶️ Óculos escuros', acc.glasses?'em uso':'R$ 150', acc.glasses?`<button class="btn sm" data-act="acc-glasses-off">Tirar</button>`:`<button class="btn sm primary" data-act="acc-glasses">Comprar</button>`)}
+    ${row('🧤 Luvas de pilotagem','R$ 90 · várias cores',`<button class="btn sm" data-act="acc-gloves" data-arg="turn">Escolher cor</button>`)}
+    ${row('🧢 Boné','R$ 120 · várias cores',`<button class="btn sm" data-act="acc-cap" data-arg="turn">Escolher cor</button>`)}`);
+}
+function panelPraia(poi){
+  UI.showPanel('🏖️ '+poi.name,`
+    <p>Areia, píer de madeira e mar aberto. Jet ski e lancha decolam aqui!</p>
+    ${row('Vaga: Salva-vidas','🚤 Patrulhe a orla de jet ski',`<button class="btn sm primary" data-act="job-start" data-arg="salva-vidas">Trabalhar</button>`)}
+    <p class="hint">Lancha só anda na água (sul a partir de z=655 e leste a partir de x=745). Jet ski é anfíbio.</p>`);
+}
+function panelPorto(poi){
+  UI.showPanel('⚓ '+poi.name,`
+    <p>Cais com contêineres e guindastes. Embarque sua lancha direto na água.</p>
+    ${row('Vaga: Portuário','🚢 Cargas do porto para a cidade',`<button class="btn sm primary" data-act="job-start" data-arg="caminhoneiro">Trabalhar</button>`)}
+    <p class="hint">O mar do porto fica a leste (x a partir de 745).</p>`);
+}
+function panelPedagio(poi){
+  UI.showPanel('🛣️ '+poi.name,`
+    <p>Praça de pedágio da rodovia. Tarifa: <b>R$ 12</b> por passagem (carros/motos pagam, viatura e emergência são isentos).</p>
+    ${row('Pagar pedágio','pista livre à frente',`<button class="btn sm primary" data-act="toll-pay" data-arg="${poi.id}">Pagar R$ 12</button>`)}
+    ${row('🚨 Furar a cancela','sem pagar',`<button class="btn sm danger" data-act="toll-run" data-arg="${poi.id}">Passar sem pagar</button>`)}
+    <p class="hint">Radares vigiam os dois sentidos. Pague pelo celular › Banco ou aqui mesmo.</p>`);
+}
+function panelArrancada(poi){
+  UI.showPanel('🏁 '+poi.name,`
+    <p>Pista de 400 m na rodovia norte. Alinhe e acelere!</p>
+    ${row('Disputa de arrancada','400 m contra o cronômetro · prêmio R$ 800',`<button class="btn sm primary" data-act="drag-start">Correr 400 m</button>`)}
+    <p class="hint">Seu melhor tempo fica salvo: ${S.bestDrag? (S.bestDrag/1000).toFixed(2)+'s':'ainda sem marca'}.</p>`);
+}
+function panelMotocross(poi){
+  UI.showPanel('🏍️ '+poi.name,`
+    <p>Circuito de terra na serra — rampas, curvas e poeira!</p>
+    ${row('Treino cronometrado','volte pelos 6 checkpoints da serra',`<button class="btn sm primary" data-act="mx-start">Correr circuito</button>`)}
+    <p class="hint">Moto de trilha ou naked leve vai melhor. Cuidado com a queda nas rampas!</p>`);
+}
+function panelManobras(poi){
+  UI.showPanel('🛞 '+poi.name,`
+    <p>A praça é sua: empina (Shift + acelerador), gelo com freio de mão e drift!</p>
+    ${row('Desafio de manobras (60s)','some pontos empinando, derrapando e no ar',`<button class="btn sm primary" data-act="stunt-start">Começar desafio</button>`)}
+    <p class="hint">Recorde local: ${S.bestStunt||0} pontos.</p>`);
+}
+function panelSerra(poi){
+  UI.showPanel('⛰️ '+poi.name,`
+    <p>Mirante da serra noroeste, com vista para toda a Moto City.</p>
+    ${row('📸 Foto no mirante','guarde o pôr do sol na galeria',`<button class="btn sm primary" data-act="serra-photo">Tirar foto</button>`)}
+    <p class="hint">A subidinha rende ótimas imagens — use o modo foto (V)!</p>`);
 }
 function panelHospital(poi){
   UI.showPanel('🏥 '+poi.name,`
@@ -787,12 +1250,22 @@ function panelBanco(poi){
       <button class="btn" data-act="bank-withdraw" data-arg="1000">Sacar 1k</button>
       <button class="btn" data-act="bank-loan" data-arg="5000">Empréstimo +5k</button>
       ${S.debt?`<button class="btn primary" data-act="bank-payloan">Pagar empréstimo</button>`:''}
-    </div><p class="hint">Tudo também no app Banco do celular.</p>`);
+    </div><p class="hint">Tudo também no app Banco do celular.</p>
+    <div class="sect">🏢 Negócios próprios</div>
+    ${BUSINESSES_DEF.map(def=>{
+      const biz=(S.businesses||{})[def.id];
+      if(!biz) return row(`${def.icon} ${def.name} — ${fmtBRL(def.price)}`,def.desc,`<button class="btn sm primary" data-act="biz-buy" data-arg="${def.id}">Comprar</button>`);
+      return row(`${def.icon} ${def.name} (seu)`,`funcionários: ${biz.employees||0} · último lucro ${fmtBRL(biz.lastProfit||0)} · total ${fmtBRL(biz.totalProfit||0)}`,
+        `<div class="row wrap"><button class="btn sm" data-act="biz-hire" data-arg="${def.id}">+ Funcionário (${fmtBRL(def.wageEach)}/dia)</button><button class="btn sm danger" data-act="biz-sell" data-arg="${def.id}">Vender (${fmtBRL(Math.round(def.price*0.8))})</button></div>`);
+    }).join('')}
+    <p class="hint">Negócios pagam lucro todo dia de manhã (receita − salários − manutenção). Contrate para crescer!</p>
+    <div class="sect">🎯 Desafios diários</div>
+    ${DAILY_CHALLENGES.map(ch=>{ const done=S.daily?.done?.[ch.id]; const prog=Math.min(ch.need,S.daily?.progress?.[ch.stat]||0); return row(`${done?'✅':'⬜'} ${ch.name}`,`${prog}/${ch.need} · prêmio ${fmtBRL(ch.reward)}`,''); }).join('')}`);
 }
 function panelGaragem(poi){
   const items=ownedEnts.map(e=>{
     const here=Math.hypot(e.mesh.position.x-player.pos.x,e.mesh.position.z-player.pos.z)<30;
-    return row(`${e.spec.name} (${e.plate})`,`${here?'📍 aqui pertinho':Math.round(Math.hypot(e.mesh.position.x-player.pos.x,e.mesh.position.z-player.pos.z))+' m'} · ⛽ ${e.fuel.toFixed(0)}L · 🔧 ${Math.round(e.damage)}%`, e===playerEnt?'':`<button class="btn sm" data-act="garage-retrieve" data-arg="${e.id}">Trazer</button>`);
+    return row(`${e.spec.name} (${e.plate})`,`${here?'📍 aqui pertinho':Math.round(Math.hypot(e.mesh.position.x-player.pos.x,e.mesh.position.z-player.pos.z))+' m'} · ⛽ ${e.fuel.toFixed(0)}L · 🔧 ${Math.round(e.damage)}% · 🛣️ ${Math.round(e.kmAccum||0).toLocaleString('pt-BR')} km`, e===playerEnt?'':`<div class="row wrap"><button class="btn sm" data-act="garage-retrieve" data-arg="${e.id}">Trazer</button><button class="btn sm" data-act="vehicle-call" data-arg="${e.id}">📱 Chamar</button></div>`);
   }).join('')||'<p>Nenhum veículo seu ainda. Compre uma moto e ela aparece aqui!</p>';
   UI.showPanel('🚗 '+poi.name,`
     <div class="sect">Seus veículos</div>${items}
@@ -807,6 +1280,9 @@ function panelAeroporto(poi){
     ${row('Corrida no anel rodoviário','16 checkpoints · 3 pilotos rivais · prêmio até R$ 3.000',`<button class="btn primary sm" data-act="race-start">Correr</button>`)}
     <div class="sect">Voos (R$ 250)</div>
     ${dests.map(p=>row(`Voo para ${p.name}`,`${Math.round(Math.hypot(p.x-player.pos.x,p.z-player.pos.z)/100)/10} km`,`<button class="btn sm" data-act="flight" data-arg="${p.id}">Voar</button>`)).join('')}
+    <div class="sect">🧳 Viagem rápida paga (táxi executivo)</div>
+    ${POIS.slice(0,12).map(p=>{ const km=Math.hypot(p.x-player.pos.x,p.z-player.pos.z)/1000; const cost=Math.max(30,Math.round(km*18)); return row(`Ir para ${p.name}`,`${km.toFixed(1)} km · ${fmtBRL(cost)}`,`<button class="btn sm" data-act="fasttravel" data-arg="${p.id}">Viajar</button>`); }).join('')}
+    <p class="hint">Viagem rápida leva você (e seu veículo) direto, pelo preço do táxi.</p>
     <p class="hint">A pista do aeroporto também é ótima para testar a velocidade máxima...</p>`);
 }
 function panelEmprego(poi){
@@ -832,7 +1308,11 @@ function openProperty(prop,keep){
     html+=`<div class="sect">Garagem (${prop.garage} vagas)</div>`;
     if(playerEnt&&playerEnt.owned) html+=row(`Guardar ${playerEnt.spec.name}`,'estaciona na garagem',`<button class="btn sm" data-act="garage-store-house">Guardar</button>`);
     html+=parked.map(e=>row(e.spec.name,`${Math.round(Math.hypot(e.mesh.position.x-player.pos.x,e.mesh.position.z-player.pos.z))} m daqui`,`<button class="btn sm" data-act="garage-retrieve" data-arg="${e.id}">Trazer</button>`)).join('')||'<p class="hint">Nenhum outro veículo.</p>';
-    if(owned) html+=row(`Vender por ${fmtBRL(Math.round(prop.price*0.8))}`,'os veículos ficam onde estão',`<button class="btn danger sm" data-act="house-sell">Vender</button>`);
+    html+=`<div class="sect">🛋️ Móveis (${(S.furniture||[]).length})</div>`;
+    (S.furniture||[]).forEach((f,i)=>{ const cat=FURNITURE_CATALOG.find(c=>c.id===f.type);
+      html+=row(cat?cat.name:f.type,'na sua casa',`<div class="row wrap"><button class="btn sm" data-act="furn-rotate" data-arg="${i}">↻ Girar</button><button class="btn sm" data-act="furn-move" data-arg="${i}">Mover</button><button class="btn sm danger" data-act="furn-sell" data-arg="${i}">Vender</button></div>`); });
+    if(!(S.furniture||[]).length) html+=`<p class="hint">Nenhum móvel comprado ainda — loja Móveis & Decoração (centro-leste).</p>`;
+    if(owned) html+=row(`Vender por ${fmtBRL(Math.round(prop.price*0.8))}`,'os veículos/móveis ficam onde estão',`<button class="btn danger sm" data-act="house-sell">Vender</button>`);
     if(rented) html+=row('Devolver as chaves','encerra o aluguel',`<button class="btn danger sm" data-act="house-cancel">Devolver</button>`);
   }
   UI.showPanel('🏠 '+prop.name,html);
@@ -840,6 +1320,7 @@ function openProperty(prop,keep){
 
 // ---------- quests / empregos / campanha ----------
 let quest=null;
+let pixAmount=100;
 Object.defineProperty(window,'__noop',{value:1});
 const APP={
   state, player, audio, world,
@@ -847,6 +1328,23 @@ const APP={
   get quest(){ return quest; },
   get questMarker(){ return quest? quest.marker : null; },
   get camMode(){ return camMode; },
+  get ownedEnts(){ return ownedEnts; },
+  get sketchfabPeople(){ return sketchfabPeople; },
+  get sketchfabRoads(){ return world.sketchfabRoads; },
+  get pixAmount(){ return pixAmount; },
+  workState(){ return workState(); },
+  setCamMode(m){ camMode=m; document.body.classList.toggle('photo-mode', m==='photo'); },
+  getSocial(){
+    if(!S.social){
+      S.social=[
+        {author:'Moto1 News', text:'🏍️ Encontro de motos reúne centenas na praça central neste fim de semana!', likes:47, liked:false},
+        {author:'Lúcia · Favela Alta', text:'Quem puder ajudar com compras da vizinhança, toda ajuda é bem-vinda 🙏', likes:23, liked:false},
+        {author:'Tio Beto', text:'Pneu furado? Freio chiando? Passa aqui na oficina que a gente resolve 🔧', likes:31, liked:false},
+        {author:'Sargento Rocha', text:'Blitz educativa na rodovia norte. Dirijam com calma, pessoal.', likes:18, liked:false},
+      ];
+    }
+    return S.social;
+  },
   get gpsTarget(){ return gpsTarget; },
   get navHeading(){ return angleNorm(camYaw+Math.PI); },
   setGPS(pos,label){ gpsTarget={x:pos.x,z:pos.z,label:label||'Destino'}; UI.notify(`🗺️ GPS: <b>${gpsTarget.label}</b> — ${Math.round(Math.hypot(gpsTarget.x-player.pos.x,gpsTarget.z-player.pos.z))} m`); },
@@ -855,6 +1353,9 @@ const APP={
   touchJoy:(x,y)=>{ touchJoyVec={x,y}; },
   getNews:()=>newsItems,
   refreshHUD:()=>UI.updateHUD(),
+  enterHouse:(id)=>{ const p=PROPERTIES.find(x=>x.id===id); if(p) enterHouse(p); },
+  openPoi:(id)=>{ const p=POIS.find(x=>x.id===id); if(p) openPoi(p); },
+  get insideHouse(){ return insideHouse; },
   onUIAction:(act,arg,el)=>handleAction(act,arg,el),
 };
 let gpsTarget=null;
@@ -865,6 +1366,8 @@ function applySetting(k,v){
   if(k==='weather'){ if(v==='auto'){ weatherLock=false; notify('🌤️ Clima automático ligado'); } else { weatherLock=true; S.weather=v; notify('🌦️ Clima definido: '+v); } }
   if(k==='gearmode'){ S.settings.gearMode = v==='manual'?'manual':'auto'; notify('⚙️ Marchas: '+(S.settings.gearMode==='manual'?'MANUAL — . sobe, , desce, X embreagem':'AUTOMÁTICO')); }
   if(k==='traction'){ S.settings.traction = v==='true'; notify('🛞 Controle de tração '+(S.settings.traction?'ligado':'desligado')); }
+  if(k==='creative'){ S.settings.creative = v==='true'; notify('🎨 Modo criativo '+(S.settings.creative?'ATIVADO — veículos grátis, sem consumo/multas':'desativado')); }
+  if(k==='wallpaper'){ S.settings.wallpaper = v; notify('🖼️ Papel de parede do celular atualizado.'); }
   state.save();
 }
 function setQuestMarker(p,label){ if(quest) quest.marker=p||null; }
@@ -893,6 +1396,12 @@ function cleanupQuest(rewarded){
 function tempEntsCleanup(q){
   for(let i=tempEnts.length-1;i>=0;i--){ if(q.tempEnts?.includes(tempEnts[i])) tempEnts.splice(i,1); }
 }
+function bumpDailyProgress(stat,amt){
+  S.daily=S.daily||{day:S.day,done:{},progress:{}};
+  S.daily.progress=S.daily.progress||{}; S.daily.done=S.daily.done||{};
+  S.daily.progress[stat]=(S.daily.progress[stat]||0)+amt;
+  for(const ch of DAILY_CHALLENGES){ if(ch.stat===stat && !S.daily.done[ch.id] && S.daily.progress[stat]>=ch.need){ S.daily.done[ch.id]=true; S.money+=ch.reward; S.stats.earned+=ch.reward; notify(`🎯 Desafio diário "${ch.name}" completo! +${fmtBRL(ch.reward)}`,'gold'); audio.cash(); } }
+}
 function finishQuest(reward,xp){
   if(!quest) return;
   const q=quest;
@@ -903,6 +1412,12 @@ function finishQuest(reward,xp){
   }
   if(xp) state.xpGain(xp,(m,t)=>notify(m,t));
   S.stats.jobs++; if(clean) S.stats.jobsNoFine++;
+  // desafios diários (seção 11)
+  S.daily=S.daily||{day:S.day,done:{},progress:{}};
+  S.daily.progress=S.daily.progress||{}; S.daily.done=S.daily.done||{};
+  const bumpDaily=(stat,amt)=>{ S.daily.progress[stat]=(S.daily.progress[stat]||0)+amt;
+    for(const ch of DAILY_CHALLENGES){ if(ch.stat===stat && !S.daily.done[ch.id] && (S.daily.progress[stat]||0)>=ch.need){ S.daily.done[ch.id]=true; S.money+=ch.reward; S.stats.earned+=ch.reward; notify(`🎯 Desafio diário "${ch.name}" completo! +${fmtBRL(ch.reward)}`,'gold'); audio.cash(); } } };
+  if(q.jobId){ bumpDailyProgress('jobsToday',1); if(clean) bumpDailyProgress('cleanToday',1); }
   S.reputation=clamp(S.reputation+2,0,100);
   if(q.jobId){
     S.jobDone[q.jobId]=(S.jobDone[q.jobId]||0)+1;
@@ -916,6 +1431,14 @@ function finishQuest(reward,xp){
     if(next){ S.messages.unshift({from:next.npc,text:`“${next.text}” — aceite pelo celular › Missões.`,time:state.clock()}); UI.setBadge(); notify(`📖 Próximo capítulo: <b>${next.cap} — ${next.title}</b> (celular › Missões)`,'gold'); }
     else { pushNews('Herói local conclui saga e vira lenda de Moto City!'); notify('🏆 <b>Campanha concluída!</b> Você é uma lenda de Moto City. Continue trabalhando e correndo!','gold'); }
   }
+  // App Trabalho: gorjeta + avaliacao durante o expediente
+  const wk=S.work;
+  if(wk && wk.status==='shift' && q.jobId && q.jobId===wk.jobId){
+    const tip=Math.round(reward*0.15);
+    if(tip>0){ S.money+=tip; S.stats.earned+=tip; notify(`⭐ Gorjeta do cliente: +${fmtBRL(tip)} (avaliação ${wk.rating.toFixed(1)} ★)`,'money'); }
+    wk.earnedToday=(wk.earnedToday||0)+reward+tip; wk.gigsDone=(wk.gigsDone||0)+1;
+    wk.rating=clamp((wk.rating??5)+0.1,1,5); wk.offer=null;
+  }
   const title=q.title;
   cleanupQuest(true);
   S.questLight=null;
@@ -923,6 +1446,11 @@ function finishQuest(reward,xp){
 }
 function failQuest(msg){
   if(!quest) return;
+  const wk=S.work;
+  if(wk && wk.status==='shift' && quest.jobId && quest.jobId===wk.jobId){
+    wk.rating=clamp((wk.rating??5)-0.3,1,5); wk.earnedToday=Math.max(0,(wk.earnedToday||0)-30); wk.offer=null;
+    notify(`📉 Cancelar em expediente: avaliação caiu para ${wk.rating.toFixed(1)} ★ e R$ 30 de multa do contratante.`,'bad');
+  }
   notify(`❌ ${msg}`,'bad'); pushNews(`Trabalho cancelado: ${quest.title}.`);
   cleanupQuest(false); UI.updateHUD();
 }
@@ -937,6 +1465,15 @@ function vehicleTypeOk(req){
   if(req==='carro') return playerEnt.spec.type==='carro'||playerEnt.spec.type==='truck';
   if(req==='caminhao') return playerEnt.model==='caminhao';
   if(req==='viatura') return playerEnt.spec.police;
+  return true;
+}
+function vehicleTypeOkForJob(req,e){
+  if(req==='qualquer') return true;
+  if(!e) return false;
+  if(req==='moto') return e.spec.type==='moto';
+  if(req==='carro') return e.spec.type==='carro'||e.spec.type==='truck';
+  if(req==='caminhao') return e.model==='caminhao';
+  if(req==='viatura') return e.spec.police;
   return true;
 }
 function reqHint(req){ return {moto:'uma MOTO 🏍️',carro:'um CARRO 🚗',caminhao:'um CAMINHÃO 🚚',viatura:'a VIATURA da PM 🚓',qualquer:'qualquer veículo'}[req]||req; }
@@ -1013,16 +1550,43 @@ function buildRace(opts){
   return q;
 }
 
-function startJob(jobId){
+// ---------- App Trabalho (secao 7) + tutorial (secao 1) ----------
+function workState(){
+  if(!S.work) S.work={jobId:null,status:'idle',shiftMin:0,earnedToday:0,gigsDone:0,rating:5,history:[],offer:null,lastDay:S.day};
+  if(S.work.lastDay!==S.day){ S.work.earnedToday=0; S.work.gigsDone=0; S.work.lastDay=S.day; }
+  return S.work;
+}
+function genWorkOffer(){
+  const w=workState(); const job=JOBS.find(j=>j.id===w.jobId); if(!job) return;
+  const placePoi=POIS.find(p=>p.name===job.place);
+  const pickup=placePoi?{x:placePoi.x,z:placePoi.z}:{x:0,z:0};
+  const dest=randomDest(pickup,0.3);
+  const km=Math.hypot(dest.x-pickup.x,dest.z-pickup.z)/1000;
+  const pay=Math.round((job.base+job.perKm*km)*(1+(S.jobLevels[job.id]||0)*0.25));
+  w.offer={dest, km:Math.round(km*10)/10, pay, deadlineMin: job.kind==='delivery'? Math.max(3,Math.round(km*5)):null};
+  notify(`📋 Novo pedido (${job.name}): ${km.toFixed(1)} km · ${fmtBRL(pay)}${w.offer.deadlineMin?` · prazo ~${w.offer.deadlineMin} min`:''}. Aceite no app Trabalho.`,'gold');
+  state.save();
+}
+function startTutorial(){
+  if(S.tutorialDone || quest) return;
+  const q=baseQuest('tutorial','🎓 Tutorial — primeiros passos');
+  q.step='walk';
+  const startVeh=S.vehicles[0];
+  q.marker=startVeh? {x:startVeh.x,z:startVeh.z} : {x:11,z:72};
+  q.objective='🚶 Ande até sua moto com <b>WASD/Setas</b> (marcador amarelo).';
+  startQuest(q);
+}
+function startJob(jobId, destOverride=null){
+  if(quest?.type==='tutorial'){ S.tutorialDone=true; cleanupQuest(false); notify('🎓 Tutorial concluído — bora trabalhar!','gold'); }
   if(quest){ notify('⚠ Termine ou cancele o trabalho atual para pegar outro (celular › Missões › Cancelar).','bad'); return; }
   const job=JOBS.find(j=>j.id===jobId); if(!job) return;
   UI.closePhone(); UI.hidePanel();
   let q=null;
   const placePoi=POIS.find(p=>p.name===job.place);
   if(job.kind==='delivery'){
-    q=buildDelivery({title:job.name+' — entrega',jobId:job.id,pickup:placePoi?{x:placePoi.x,z:placePoi.z}:{x:0,z:0},from:job.place,base:job.base,perKm:job.perKm,req:job.req,timed:job.id==='pizza'?150:null,cargo:job.id==='pizza'?'pizza 🍕':'carga'});
+    q=buildDelivery({title:job.name+' — entrega',jobId:job.id,pickup:placePoi?{x:placePoi.x,z:placePoi.z}:{x:0,z:0},dest:destOverride||undefined,from:job.place,base:job.base,perKm:job.perKm,req:job.req,timed:job.id==='pizza'?150:null,cargo:job.id==='pizza'?'pizza 🍕':'carga'});
   } else if(job.kind==='taxi'){
-    q=buildTaxi({title:job.name+' — corrida',jobId:job.id,pickup:placePoi?{x:placePoi.x,z:placePoi.z}:{x:0,z:0},base:job.base,perKm:job.perKm,req:job.req});
+    q=buildTaxi({title:job.name+' — corrida',jobId:job.id,pickup:placePoi?{x:placePoi.x,z:placePoi.z}:{x:0,z:0},dest:destOverride||undefined,base:job.base,perKm:job.perKm,req:job.req});
   } else if(job.kind==='tow'){
     q=buildTow({title:'Mecânico — reboque',jobId:job.id});
   } else if(job.kind==='police'){
@@ -1033,7 +1597,8 @@ function startJob(jobId){
   if(q) startQuest(q);
 }
 function startStoryQuest(){
-  if(quest){ notify('⚠ Conclua o trabalho atual antes do próximo capítulo.','bad'); return; }
+  if(quest?.type==='tutorial'){ S.tutorialDone=true; cleanupQuest(false); notify('🎓 Tutorial concluído — bem-vindo(a) à campanha!','gold'); }
+  else if(quest){ notify('⚠ Conclua o trabalho atual antes do próximo capítulo.','bad'); return; }
   const cap=STORY[S.storyIndex]; if(!cap){ notify('🏆 Campanha concluída!'); return; }
   UI.closePhone(); UI.hidePanel();
   let q=null;
@@ -1101,6 +1666,15 @@ function questInteract(){
   }
   if(q.type==='race'&&q.step==='gotoStart'&&near(q.marker,16)&&playerEnt){
     return {label:'Alinhar no grid e LARGAR! 🏁',fn:()=>beginRace()};
+  }
+  if(q.type==='drag'&&q.step==='gotoStart'&&near(q.marker,16)&&playerEnt){
+    return {label:'Alinhar e acelerar! 🏁',fn:()=>beginDrag()};
+  }
+  if(q.type==='mx'&&q.step==='gotoStart'&&near(q.marker,18)&&playerEnt){
+    return {label:'Largar no circuito! 🏍️',fn:()=>beginMX()};
+  }
+  if(q.type==='stunt'&&q.step==='running'){
+    return {label:'Encerrar desafio de manobras',fn:()=>endStunt()};
   }
   return null;
 }
@@ -1183,6 +1757,19 @@ function updateQuest(dt){
     q.timer-=dt;
   }
   const near=(p,r)=>p&&Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<r;
+  if(q.type==='tutorial'){
+    if(q.step==='walk' && !playerEnt && q.marker && near(q.marker,5)){
+      q.step='enter'; q.marker=null;
+      q.objective='🏍️ Aperte <b>E</b> para subir na sua moto.';
+    } else if(q.step==='enter' && playerEnt){
+      q.step='phone'; q.marker=null;
+      q.objective='📱 Abra o celular com <b>P</b> › Missões e aceite o <b>Capítulo 1</b>.';
+    } else if(q.step==='phone'){
+      // conclui ao aceitar a missao/bico (hooks em startStoryQuest/startJob) ou pelo botao Pular
+      if(!UI.phoneOpen()) q.objective='📱 Abra o celular com <b>P</b> › Missões e aceite o <b>Capítulo 1</b> (ou pule abaixo).';
+    }
+    return;
+  }
   if(q.type==='delivery'){
     if(q.step==='deliver'&&near(q.dest,12)&&playerEnt){
       let reward=q.reward;
@@ -1302,10 +1889,109 @@ function updateQuest(dt){
       }
     }
   }
+  if(q.type==='drag'&&q.step==='running'&&playerEnt){
+    q.timer=(q.timer||0)+dt;
+    const vp=playerEnt.mesh.position;
+    const passed=Math.hypot(DRAG_END.x-vp.x,DRAG_END.z-vp.z)<16 || Math.hypot(DRAG_END.x-player.pos.x,DRAG_END.z-player.pos.z)<16;
+    q.objective=`🏁 Arrancada: ${q.timer.toFixed(2)}s — até a linha dos 400 m!`;
+    if(passed){ finishDrag(); return; }
+    if(q.timer>25){ notify('⏱️ Tempo esgotado na arrancada.','bad'); finishQuest(0,0); return; }
+  }
+  if(q.type==='mx'&&q.step==='running'&&playerEnt){
+    q.timer=(q.timer||0)+dt;
+    const cp=(MX_CPS||[])[q.cpIndex];
+    const vp2=playerEnt.mesh.position;
+    if(cp&&(Math.hypot(cp.x-vp2.x,cp.z-vp2.z)<20 || Math.hypot(cp.x-player.pos.x,cp.z-player.pos.z)<20)){
+      q.cpIndex++; audio.beep(1200,0.12,'triangle',0.16);
+      if(q.cpIndex>=(MX_CPS||[]).length){ finishQuest(q.reward,q.xp); notify(`🏍️ Circuito completo em ${q.timer.toFixed(1)}s! +${fmtBRL(q.reward)}`,'gold'); return; }
+      const nxt=MX_CPS[q.cpIndex]; if(nxt){ q.marker={...nxt}; setQuestMarker(q.marker); gpsTarget={x:nxt.x,z:nxt.z,label:`Checkpoint ${q.cpIndex+1}/${MX_CPS.length}`}; }
+    }
+    q.objective=`🏍️ Motocross ${q.cpIndex}/${MX_CPS.length} · ${q.timer.toFixed(1)}s — siga o marcador!`;
+  }
+  if(q.type==='stunt'&&q.step==='running'&&playerEnt){
+    q.timer=(q.timer||0)+dt;
+    const e=playerEnt;
+    const wheelie=e.wheelie||0, slip=Math.abs(e.slip||0), air=e.mesh.position.y>1.2;
+    let pts=0;
+    if(Math.abs(e.speed)>3&&wheelie>0.25) pts+=Math.round(dt*22*wheelie);
+    if(Math.abs(e.speed)>5&&slip>0.55) pts+=Math.round(dt*16*slip);
+    if(air) pts+=Math.round(dt*30);
+    q.score=(q.score||0)+pts;
+    const remain=Math.max(0,(q.duration||60)-q.timer);
+    q.objective=`🛞 Manobras: ${q.score} pontos · ${remain.toFixed(0)}s — empina (Shift), derrapa e pula!`;
+    if(q.timer>=(q.duration||60)) endStunt();
+  }
   // marcador pulsante genérico: mantém gps no marcador da quest quando não é race/perseguição
   if(q.marker&&q.type!=='race'&&q.type!=='police'&&q.type!=='policeassist'){
     gpsTarget={x:q.marker.x,z:q.marker.z,label:q.title};
   }
+}
+function startDrag(){
+  if(quest?.type==='tutorial'){ S.tutorialDone=true; cleanupQuest(false); }
+  if(quest){ notify('⚠ Termine o trabalho atual primeiro.','bad'); return; }
+  if(!playerEnt){ notify('🏁 Entre num veículo para disputar a arrancada.','bad'); return; }
+  const q=baseQuest('drag','🏁 Arrancada — 400 m');
+  q.step='gotoStart'; q.marker={...DRAG_START}; q.reward=800; q.xp=60; q.timer=0;
+  q.objective='Vá até a linha de largada da arrancada (rodovia norte, x=120).';
+  startQuest(q);
+}
+function beginDrag(){
+  const q=quest; if(!q) return;
+  q.step='running'; q.timer=0;
+  q.marker={...DRAG_END}; setQuestMarker(q.marker);
+  APP.setGPS(DRAG_END,'Linha de chegada (400 m)');
+  q.objective='🏁 VERDE! Acelere até o fim da reta!';
+  audio.honk(); audio.beep(660,0.3,'square',0.16);
+}
+function finishDrag(){
+  const q=quest; if(!q) return;
+  const t=Math.max(1,Math.round((q.timer||0)*1000));
+  const best=S.bestDrag||Infinity;
+  const isBest=t<best; if(isBest) S.bestDrag=t;
+  const bonus=isBest?300:0;
+  notify(`🏁 <b>${(q.timer).toFixed(2)}s</b> nos 400 m! ${isBest?'🏆 Novo recorde! +'+fmtBRL(bonus):'Recorde: '+(best/1000).toFixed(2)+'s'} +${fmtBRL(q.reward+bonus)}`,'gold');
+  finishQuest(q.reward+bonus,q.xp);
+  state.save();
+}
+function startMX(){
+  if(quest?.type==='tutorial'){ S.tutorialDone=true; cleanupQuest(false); }
+  if(quest){ notify('⚠ Termine o trabalho atual primeiro.','bad'); return; }
+  if(!playerEnt){ notify('🏍️ Entre numa moto para o motocross.','bad'); return; }
+  const q=baseQuest('mx','🏍️ Motocross da Serra');
+  q.step='gotoStart'; q.marker={...(MX_CPS[0]||{x:-492,z:-492})}; q.reward=700; q.xp=80; q.timer=0; q.cpIndex=0;
+  q.objective='Vá até a largada do circuito na serra noroeste.';
+  startQuest(q);
+}
+function beginMX(){
+  const q=quest; if(!q) return;
+  q.step='running'; q.cpIndex=1; q.timer=0;
+  const nxt=MX_CPS[Math.min(1,MX_CPS.length-1)]||MX_CPS[0];
+  q.marker={...nxt}; setQuestMarker(q.marker);
+  APP.setGPS(nxt,'Checkpoint 2/'+MX_CPS.length);
+  q.objective='🏍️ Largou! Passe pelos checkpoints da serra!';
+  audio.honk();
+}
+function startStunt(){
+  if(quest?.type==='tutorial'){ S.tutorialDone=true; cleanupQuest(false); }
+  if(quest){ notify('⚠ Termine o trabalho atual primeiro.','bad'); return; }
+  if(!playerEnt){ notify('🛞 Entre num veículo para o desafio de manobras.','bad'); return; }
+  const nearZone=Math.hypot(player.pos.x-(STUNT_ZONE?.x??492),player.pos.z-(STUNT_ZONE?.z??132))<(STUNT_ZONE?.r||45);
+  if(!nearZone){ notify('🛞 Vá até a Praça de Manobras (leste) para começar.','bad'); APP.setGPS({x:STUNT_ZONE?.x??492,z:STUNT_ZONE?.z??132},'Praça de Manobras'); return; }
+  const q=baseQuest('stunt','🛞 Desafio de Manobras');
+  q.step='running'; q.timer=0; q.duration=60; q.score=0; q.reward=0; q.xp=100;
+  q.marker={x:STUNT_ZONE.x,z:STUNT_ZONE.z};
+  q.objective='🛞 60s de manobras: empina, derrapa e pula!';
+  startQuest(q);
+  notify('🛞 <b>Desafio de manobras!</b> Empina (Shift), freio de mão nas curvas e voe nas rampas!','gold');
+}
+function endStunt(){
+  const q=quest; if(!q) return;
+  const score=q.score||0;
+  const best=S.bestStunt||0; const isBest=score>best; if(isBest) S.bestStunt=score;
+  const reward=Math.round(score*2.2)+(isBest?200:0);
+  notify(`🛞 Manobras: <b>${score} pontos</b> → ${fmtBRL(reward)}${isBest?' (recorde! 🏆)':''}`,'gold');
+  finishQuest(reward,q.xp||100);
+  state.save();
 }
 function fmtTime(t){ const m=Math.floor(t/60),s=Math.floor(t%60); return m+':'+String(s).padStart(2,'0'); }
 // direção automática simples para um ponto (rivais/suspeito)
@@ -1352,11 +2038,14 @@ function handleAction(act,arg,el){
     case 'bank-payloan': { const d=S.debt||0; const pay=Math.min(d,S.bank); if(pay>0){ S.bank-=pay; S.debt-=pay; notify(`✅ Empréstimo quitado: ${fmtBRL(pay)}`,'money'); } else if(S.money>0){ const p2=Math.min(d,S.money); S.money-=p2; S.debt-=p2; notify(`✅ Empréstimo quitado: ${fmtBRL(p2)}`,'money'); } else notify('💸 Sem saldo para pagar o empréstimo.','bad'); state.save(); break; }
     case 'contact-call': {
       const responses={'Tio Beto':'“Fala, sobrinho! Traz a moto pra oficina quando bater. E ó: não cai na mão da PM de bobeira.”','Dona Marta':'“Olá! Pizza saindo do forno, entregador. Bora trampar!”','Sargento Rocha':'“190 na escuta. Ocorrência no anel rodoviário norte precisando de apoio civil...”','Lúcia':'“Oi! A Vila Alta agradece quem ajuda por aqui.”','Gerente Truckplan':'“Carga tá no pátio. Caminhão bom, estrada boa, pagamento ótimo.”','SAMU':'“SAMU 192. Descreva o local — a ambulância está a caminho da sua ocorrência.”','Seu Jorge':'“Alô! O táxi tá chamando, hein.”'};
+      S.calls=S.calls||[]; S.calls.unshift({name:a, time:`Dia ${S.day} ${state.clock()}`, dur:pick(['12s','24s','37s','48s','1m05s'])});
+      S.calls=S.calls.slice(0,20);
       UI.showDialog('📞 '+a, responses[a]||'“Alô? Quem fala?”',[{label:'Desligar',act:'dialog-close',primary:true}]);
       S.messages.unshift({from:a,text:'Chamada realizada pelo celular.',time:state.clock()}); UI.setBadge();
       break; }
     case 'gps-set': { const p=POIS.find(x=>x.id===a); if(p) APP.setGPS({x:p.x,z:p.z},p.name); UI.closePhone(); break; }
     case 'gps-clear': gpsTarget=null; notify('🗺️ GPS limpo.'); break;
+    case 'gps-veh': { const e=ownedEnts.find(x=>x.id===a); if(e){ APP.setGPS({x:e.mesh.position.x,z:e.mesh.position.z}, e.spec.name+' ('+e.plate+')'); UI.closePhone(); } break; }
     case 'job-start': startJob(a); break;
     case 'story-start': {
       const cap=STORY[S.storyIndex]; if(!cap) break;
@@ -1365,6 +2054,22 @@ function handleAction(act,arg,el){
     case 'story-accept': UI.hideDialog(); startStoryQuest(); break;
     case 'quest-cancel': failQuest('Trabalho cancelado. O contratante ficou chateado.'); break;
     case 'race-start': startRaceFromUI(); break;
+    case 'drag-start': { UI.hidePanel(); startDrag(); break; }
+    case 'mx-start': { UI.hidePanel(); startMX(); break; }
+    case 'stunt-start': { UI.hidePanel(); startStunt(); break; }
+    case 'toll-pay': {
+      const poi=POIS.find(p=>p.id===a);
+      if(poi&&playerEnt&&playerEnt.spec.police){ notify('🚓 Viatura isenta de pedágio. Siga!','good'); break; }
+      if(!state.spend(12)){ notify('💸 Pedágio custa R$ 12 — sem saldo, a cancela não abre (fure por sua conta e risco...).','bad'); break; }
+      const today=S.tollDay||{}; today[(S.day||1)+':'+(a||'')]=true; S.tollDay=today;
+      notify('🛣️ Pedágio pago (-R$ 12). Boa viagem!','money'); audio.cash(); state.save(); break; }
+    case 'toll-run': {
+      notify('🚨 Você furou o pedágio!','bad');
+      addInfraction('toll_'+(a||''),'Furou o pedágio',2,validatedFine(240));
+      state.save(); break; }
+    case 'serra-photo': {
+      APP.setCamMode('photo');
+      notify('📸 Modo foto ligado! Aperte 📷 para salvar o pôr do sol da serra.','gold'); break; }
     case 'fines-pay': {
       const un=state.unpaidFines(); const tot=un.reduce((x,f)=>x+f.amount,0);
       if(!un.length){ notify('✅ Nenhuma multa pendente.'); break; }
@@ -1417,8 +2122,36 @@ function handleAction(act,arg,el){
     case 'outfit-buy': {
       const o=OUTFITS.find(x=>x.id===a); if(!o) break;
       if(S.outfit===a){ notify('Você já está vestindo este visual.'); break; }
+      S.ownedOutfits=S.ownedOutfits||{};
+      if(S.ownedOutfits[a]){ S.outfit=a; applyOutfit(); applyCharacter(); applyAccessories(); notify(`👕 Vestindo <b>${o.name}</b> (já é seu).`,'good'); refreshPanel(); state.save(); break; }
       if(!state.spend(o.price)){ notify('💸 Dinheiro insuficiente.','bad'); break; }
-      S.outfit=a; applyOutfit(); notify(`👕 Novo visual: <b>${o.name}</b>!`,'good'); audio.cash(); refreshPanel(); state.save(); break; }
+      S.ownedOutfits[a]=true;
+      S.outfit=a; applyOutfit(); applyCharacter(); applyAccessories(); notify(`👕 Novo visual: <b>${o.name}</b>! Agora é seu no guarda-roupa.`,'good'); audio.cash(); refreshPanel(); state.save(); break; }
+    case 'outfit-wear': {
+      if(!S.ownedOutfits?.[a] && S.outfit!==a) break;
+      S.outfit=a; applyOutfit(); applyCharacter(); applyAccessories();
+      notify('👕 Visual trocado no guarda-roupa.','good'); refreshPanel(); state.save(); break; }
+    case 'acc-glasses': {
+      if(!state.spend(150)){ notify('💸 Óculos custam R$ 150.','bad'); break; }
+      S.accessories=S.accessories||{}; S.accessories.glasses=true; applyAccessories();
+      notify('🕶️ Óculos escuros novos!','good'); audio.cash(); refreshPanel(); state.save(); break; }
+    case 'acc-glasses-off': S.accessories.glasses=false; applyAccessories(); refreshPanel(); state.save(); break;
+    case 'acc-gloves': {
+      const cores=[0,0x212121,0xc62828,0x1565c0,0x795548];
+      const cur=S.accessories?.gloves||0; const nxt=cores[(cores.indexOf(cur)+1)%cores.length];
+      if(!cur && nxt){ if(!state.spend(90)){ notify('💸 Luvas custam R$ 90.','bad'); break; } audio.cash(); }
+      S.accessories=S.accessories||{}; S.accessories.gloves=nxt; applyAccessories();
+      notify(nxt?'🧤 Luvas de pilotagem equipadas.':'🧤 Luvas guardadas.','good'); refreshPanel(); state.save(); break; }
+    case 'acc-cap': {
+      const cores=[0,0xc62828,0x1565c0,0x2e7d32,0x212121,0xffc107];
+      const cur=S.accessories?.cap||0; const nxt=cores[(cores.indexOf(cur)+1)%cores.length];
+      if(!cur && nxt){ if(!state.spend(120)){ notify('💸 Boné custa R$ 120.','bad'); break; } audio.cash(); }
+      S.accessories=S.accessories||{}; S.accessories.cap=nxt; applyAccessories();
+      notify(nxt?'🧢 Boné novo!':'🧢 Boné guardado.','good'); refreshPanel(); state.save(); break; }
+    case 'fridge-snack': {
+      if(S.fridgeDay===S.day){ notify('🧊 Já pegou o lanche de hoje. Coma no mercado ou cozinhe no fogão.'); break; }
+      S.fridgeDay=S.day; S.hunger=clamp(S.hunger+35,0,100); S.thirst=clamp(S.thirst+25,0,100);
+      notify('🧊 Lanche da geladeira: fome e sede recuperadas.','good'); refreshPanel(); state.save(); break; }
     case 'heal': {
       const full=a==='full', cost=full?250:120;
       if(!state.spend(cost)){ notify('💸 Dinheiro insuficiente para o tratamento.','bad'); break; }
@@ -1471,14 +2204,57 @@ function handleAction(act,arg,el){
     case 'buy-vehicle': {
       const spec=VEHICLES[a]; if(!spec) break;
       if(!state.spend(spec.price)){ notify(`💸 ${spec.name} custa ${fmtBRL(spec.price)} — trabalhe e junte!`,'bad'); break; }
-      const poi=currentPoi||POIS.find(p=>p.id==='concess1');
-      const idx=ownedEnts.length;
-      const e=createVehicle(scene,a,{x:poi.x-14+(idx%3)*7,z:poi.z+2,heading:Math.PI,color:spec.color,fuel:spec.tank,owned:true,driver:'parked',upgrades:{motor:0,freio:0,pneu:0},plate:'MTO-'+(1000+idx*7)});
-      cloneMats(e.mesh); attachDriver(e); if(e.driverMesh)e.driverMesh.visible=false;
-      ownedEnts.push(e);
-      S.vehicles.push({id:e.id,model:a,color:spec.color,x:e.mesh.position.x,z:e.mesh.position.z,heading:Math.PI,fuel:spec.tank,damage:0,upgrades:{motor:0,freio:0,pneu:0},plate:e.plate,oil:100,brakeWear:100,tireFlat:false});
+      purchaseVehicle(a);
       notify(`🏍️ <b>${spec.name}</b> comprado por ${fmtBRL(spec.price)}! Está estacionado na frente da loja.`,'money'); audio.cash();
       checkAchievements(); refreshPanel(); state.save(); break; }
+    case 'buy-financed': {
+      const spec=VEHICLES[a]; if(!spec) break;
+      const down=Math.round(spec.price*0.2), per=Math.round(spec.price*0.8*1.05/10);
+      if(S.money>=down) S.money-=down;
+      else if(S.money+S.bank>=down){ S.bank-=(down-S.money); S.money=0; }
+      else { notify(`💸 Entrada de ${fmtBRL(down)} (20%) necessária para financiar ${spec.name}.`,'bad'); break; }
+      purchaseVehicle(a,{financing:{per,left:10}});
+      notify(`📝 <b>${spec.name}</b> financiado! Entrada ${fmtBRL(down)} + 10x de ${fmtBRL(per)} (diárias). Atrasar = apreensão.`,'money'); audio.cash();
+      checkAchievements(); refreshPanel(); state.save(); break; }
+    case 'buy-used': {
+      const off=ensureUsedOffers()[parseInt(a)]; if(!off) break;
+      const spec=VEHICLES[off.model]; if(!spec) break;
+      if(!state.spend(off.price)){ notify(`💸 Seminovo custa ${fmtBRL(off.price)}.`,'bad'); break; }
+      purchaseVehicle(off.model,{damage:off.damage, km:off.km, color:off.color});
+      notify(`🛞 Seminovo <b>${spec.name}</b> por ${fmtBRL(off.price)} (${off.km.toLocaleString('pt-BR')} km rodados, dano ${off.damage}%).`,'money'); audio.cash();
+      checkAchievements(); refreshPanel(); state.save(); break; }
+    case 'testdrive': startTestDrive(a); break;
+    case 'testdrive-end': endTestDrive('devolvido pelo jogador'); state.save(); break;
+    case 'view3d': {
+      const spec=VEHICLES[a]; if(!spec?.sketchfab) break;
+      const sf=spec.sketchfab;
+      UI.showPanel('👀 '+spec.name,`
+        <p>Vista 3D interativa (Sketchfab) — arraste para girar:</p>
+        <iframe src="https://sketchfab.com/models/${sf.uid}/embed?autostart=1&preload=1" title="Modelo 3D ${sf.title}" width="100%" height="300" frameborder="0" allowfullscreen allow="autoplay; fullscreen; xr-spatial-tracking" style="border-radius:12px;background:#111"></iframe>
+        <p class="hint">Modelo “<b>${sf.title}</b>” por <b>${sf.author}</b> no Sketchfab (CC Attribution — ver créditos no rodapé do site do jogo). ${spec.desc}</p>
+        <p><b>Ficha:</b> ${spec.top} km/h · tanque ${spec.tank}L · ${spec.seats} lugares · ${fmtBRL(spec.price)}</p>
+        <div class="row wrap"><button class="btn primary" data-act="buy-vehicle" data-arg="${a}">Comprar</button><button class="btn" data-act="testdrive" data-arg="${a}">🧪 Test drive</button></div>`);
+      break; }
+    case 'creative-spawn': {
+      if(!S.settings.creative){ notify('🎨 Ative o Modo Criativo em Ajustes (celular › ⚙️) para gerar veículos grátis.','bad'); break; }
+      const spec=VEHICLES[a]; if(!spec) break;
+      if(playerEnt) exitVehicle();
+      const e=purchaseVehicle(a,{creative:true});
+      if(e){
+        const rp=nearestRoadPoint(player.pos.x+9,player.pos.z+4);
+        e.mesh.position.set(rp.x,0,rp.z); e.heading=player.heading; e.speed=0; e.vel={x:0,z:0};
+        notify(`🎨 <b>${spec.name}</b> gerado (modo criativo). Aperte E para entrar.`,'gold');
+        syncOwned(); state.save(); refreshPanel();
+      }
+      break; }
+    case 'vehicle-call': {
+      const e=ownedEnts.find(x=>x.id===a);
+      if(!e||e===playerEnt){ notify('📱 Esse veículo já está com você.','bad'); break; }
+      if(e.driver!=='parked'){ notify('📱 O veículo precisa estar estacionado para ser chamado.','bad'); break; }
+      const rp=nearestRoadPoint(player.pos.x+9,player.pos.z+4);
+      e.mesh.position.set(rp.x,0,rp.z); e.heading=player.heading; e.speed=0; e.vel={x:0,z:0}; e.fallen=0;
+      notify(`📱 <b>${e.spec.name}</b> entregue em um ponto livre da rua, pertinho de você.`,'good');
+      syncOwned(); state.save(); refreshPanel(); break; }
     case 'sell-vehicle': {
       if(!playerEnt||!playerEnt.owned) break;
       const val=Math.round(playerEnt.spec.price*0.6*(1-playerEnt.damage/160));
@@ -1526,13 +2302,7 @@ function handleAction(act,arg,el){
       notify(`🔑 Você alugou <b>${p.name}</b>! ${fmtBRL(p.rent)}/dia toda manhã.`,'money'); audio.cash();
       checkAchievements(); refreshPanel(); state.save(); break; }
     case 'house-enter': { const p=currentProp; if(p){ UI.hidePanel(); enterHouse(p); } break; }
-    case 'house-sleep': {
-      const now=S.timeMin; let adv;
-      if(now<7*60) adv=7*60-now; else adv=(1440-now)+7*60;
-      advanceTimeMinutes(adv);
-      S.energy=100; S.hunger=clamp(S.hunger-18,0,100); S.thirst=clamp(S.thirst-22,0,100); S.health=clamp(S.health+15,0,100);
-      notify('😴 Você dormiu e acordou às 7h renovado. Bom dia, Moto City!','good');
-      state.save(); refreshPanel(); break; }
+    case 'house-sleep': sleepAtHouse(); refreshPanel(); break;
     case 'house-sell': {
       const p=currentProp; if(!p) break;
       const val=Math.round(p.price*0.8); S.money+=val; delete S.ownedHouses[p.id];
@@ -1544,6 +2314,187 @@ function handleAction(act,arg,el){
       if(playerEnt) exitVehicle();
       player.pos.set(p.x-6,0,p.z+8); player.heading=0;
       notify(`✈️ Bom voo até <b>${p.name}</b>! (-R$ 250)`,'money'); audio.cash(); UI.hidePanel(); state.save(); break; }
+    case 'fasttravel': {
+      const p=POIS.find(x=>x.id===a); if(!p) break;
+      const km=Math.hypot(p.x-player.pos.x,p.z-player.pos.z)/1000;
+      const cost=Math.max(30,Math.round(km*18));
+      if(!state.spend(cost)){ notify(`💸 Viagem curta ${fmtBRL(cost)}. Sem saldo!`,'bad'); break; }
+      const dx=p.x+8, dz=p.z+10;
+      if(playerEnt){ playerEnt.mesh.position.set(dx,0,dz); playerEnt.mesh.position.y=0; if(playerEnt.vel) playerEnt.vel={x:0,z:0}; playerEnt.speed=0; }
+      else player.pos.set(dx,0,dz);
+      notify(`🧳 Viagem rápida até <b>${p.name}</b> (${km.toFixed(1)} km) — ${fmtBRL(cost)}.`,'money'); audio.cash(); UI.hidePanel(); state.save(); break; }
+    case 'biz-buy': {
+      const def=BUSINESSES_DEF.find(b=>b.id===a); if(!def) break;
+      S.businesses=S.businesses||{};
+      if(S.businesses[a]){ notify('🏢 Você já é dono desse negócio.','bad'); break; }
+      if(!state.spend(def.price)){ notify(`💸 ${def.name} custa ${fmtBRL(def.price)}. Junte grana trabalhando!`,'bad'); break; }
+      S.businesses[a]={employees:0,lastProfit:0,totalProfit:0};
+      notify(`🏢 <b>${def.name}</b> é seu! Lucro todo dia de manhã. Contrate funcionários aqui mesmo.`,'gold'); audio.cash();
+      state.save(); refreshPanel(); break; }
+    case 'biz-hire': {
+      const def=BUSINESSES_DEF.find(b=>b.id===a); const biz=S.businesses?.[a]; if(!def||!biz) break;
+      biz.employees=(biz.employees||0)+1;
+      notify(`👥 +1 funcionário na ${def.name} (salário ${fmtBRL(def.wageEach)}/dia). Receita sobe ~35%.`,'good');
+      state.save(); refreshPanel(); break; }
+    case 'biz-sell': {
+      const def=BUSINESSES_DEF.find(b=>b.id===a); if(!def||!S.businesses?.[a]) break;
+      const val=Math.round(def.price*0.8); S.money+=val; delete S.businesses[a];
+      notify(`💰 ${def.name} vendido por ${fmtBRL(val)}.`,'money'); audio.cash();
+      state.save(); refreshPanel(); break; }
+    case 'pix-amount': pixAmount=parseInt(a)||100; notify(`💸 Pix: valor ${fmtBRL(pixAmount)} selecionado.`); break;
+    case 'pix-send': {
+      const v=pixAmount||100;
+      if(S.money>=v) S.money-=v;
+      else if(S.money+S.bank>=v){ S.bank-=(v-S.money); S.money=0; }
+      else { notify('💸 Saldo insuficiente para o Pix.','bad'); break; }
+      S.messages.unshift({from:a, text:`💸 Você enviou ${fmtBRL(v)} via Pix. Obrigado!`, time:state.clock()});
+      S.messages.unshift({from:'Banco Moto1', text:`Pix de ${fmtBRL(v)} enviado para ${a}.`, time:state.clock()});
+      UI.setBadge();
+      notify(`💸 Pix de ${fmtBRL(v)} enviado para <b>${a}</b>.`,'money'); audio.cash(); state.save(); break; }
+    case 'social-like': {
+      const posts=APP.getSocial(); const p=posts[parseInt(a)]; if(!p) break;
+      p.liked=!p.liked; p.likes+=p.liked?1:-1; state.save(); break; }
+    case 'social-post': {
+      const posts=APP.getSocial();
+      const nome=S.character?.name||'Piloto(a)';
+      const textos=[`🏍️ Rodando por Moto City com a ${playerEnt?playerEnt.spec.name:'minha moto'} hoje!`,`💼 Mais um dia de corre atrás do ganha-pão. Bora!`,`🌆 O pôr do sol na rodovia sul é surreal.`,`🔧 Oficina do Zé resolve tudo, recomendo!`];
+      posts.unshift({author:nome, text:pick(textos), likes:0, liked:false});
+      notify('🌐 Post publicado na rede social!','good'); state.save(); break; }
+    case 'camera-open': UI.closePhone(); APP.setCamMode('photo'); notify('📸 Modo foto: arraste para orbitar e salve com o botão amarelo.','gold'); break;
+    case 'photo-del': {
+      if(Array.isArray(S.photos)) S.photos.splice(parseInt(a),1);
+      state.save(); break; }
+    case 'tutorial-skip': {
+      if(quest?.type==='tutorial'){ S.tutorialDone=true; cleanupQuest(false); notify('🎓 Tutorial pulado. Boa sorte em Moto City!','gold'); state.save(); }
+      break; }
+    case 'work-apply': {
+      const w=workState(); const job=JOBS.find(j=>j.id===a); if(!job) break;
+      w.jobId=a; w.status='idle'; w.offer=null; w.rating=w.rating??5;
+      notify(`✅ Você se candidatou a <b>${job.name}</b>. Inicie o expediente no app Trabalho.`,'gold');
+      state.save(); break; }
+    case 'work-quit': {
+      const w=workState();
+      if(w.status==='shift'){ notify('📋 Encerre o expediente antes de pedir demissão.','bad'); break; }
+      const job=JOBS.find(j=>j.id===w.jobId);
+      w.jobId=null; w.status='idle'; w.offer=null;
+      notify(`👋 Você pediu demissão de ${job?job.name:'do trabalho'}.`,'bad'); state.save(); break; }
+    case 'work-shift-start': {
+      const w=workState(); const job=JOBS.find(j=>j.id===w.jobId); if(!job) break;
+      if(quest?.type==='tutorial'){ S.tutorialDone=true; cleanupQuest(false); }
+      if(quest){ notify('📋 Termine o trabalho atual antes de iniciar o expediente.','bad'); break; }
+      const hasVeh = ownedEnts.some(e=> vehicleTypeOkForJob(job.req, e));
+      if(job.req!=='qualquer' && !hasVeh && !vehicleTypeOkForJob(job.req, playerEnt)){
+        notify(`🚗 Este trabalho exige ${reqHint(job.req)}. Compre/chame um veículo adequado (Garagem) e tente de novo.`,'bad'); break;
+      }
+      w.status='shift'; w.shiftMin=0;
+      UI.closePhone();
+      notify(`⏱️ Expediente iniciado: <b>${job.name}</b>. Meta do dia: ${fmtBRL(800)}. Bom turno!`,'gold');
+      genWorkOffer(); state.save(); break; }
+    case 'work-new-offer': { const w=workState(); if(w.status==='shift' && !quest) genWorkOffer(); break; }
+    case 'work-accept': {
+      const w=workState(); if(!w.offer) break;
+      const dest=w.offer.dest; w.offer=null;
+      startJob(w.jobId, dest);
+      break; }
+    case 'work-refuse': {
+      const w=workState(); w.rating=clamp((w.rating??5)-0.1,1,5); w.offer=null;
+      notify('📋 Pedido recusado. A plataforma pode passar outro...','bad');
+      genWorkOffer(); state.save(); break; }
+    case 'work-pause': { const w=workState(); if(w.status==='shift'){ w.status='paused'; notify('⏸️ Expediente pausado (o cronômetro para; o trabalho atual continua).'); state.save(); } break; }
+    case 'work-resume': { const w=workState(); if(w.status==='paused'){ w.status='shift'; notify('▶️ Expediente retomado.'); state.save(); } break; }
+    case 'work-end': {
+      const w=workState(); const job=JOBS.find(j=>j.id===w.jobId);
+      w.history.unshift({day:S.day, earned:w.earnedToday||0, gigs:w.gigsDone||0, mins:Math.round(w.shiftMin||0)});
+      w.history=w.history.slice(0,30);
+      const resumo=`Expediente encerrado (${job?job.name:'trabalho'}):\n💰 Ganho hoje: ${fmtBRL(w.earnedToday||0)}\n🧾 Serviços: ${w.gigsDone||0}\n⏱️ Tempo: ${Math.round(w.shiftMin||0)} min de jogo\n⭐ Avaliação: ${(w.rating??5).toFixed(1)}`;
+      w.status='idle'; w.offer=null;
+      UI.showDialog('🧾 Extrato do expediente', resumo, [{label:'Ver app Trabalho', act:'work-open-app', primary:true},{label:'Fechar', act:'dialog-close'}]);
+      state.save(); break; }
+    case 'work-open-app': UI.hideDialog(); UI.openPhone('trabalho'); break;
+    case 'newgame-confirm': state.reset(); location.reload(); break;
+    case 'furn-buy': {
+      const cat=FURNITURE_CATALOG.find(c=>c.id===a); if(!cat) break;
+      const slot=freeFurnSlot(); if(slot<0){ notify('🛋️ Sem espaço livre na casa para mais um móvel. Venda ou mova algum.','bad'); break; }
+      if(!state.spend(cat.price)){ notify(`💸 ${cat.name} custa ${fmtBRL(cat.price)}.`,'bad'); break; }
+      S.furniture=S.furniture||[];
+      S.furniture.push({type:a, slot, x:FURN_SLOTS[slot].x, z:FURN_SLOTS[slot].z, rot:0});
+      applyFurniture();
+      notify(`🛋️ <b>${cat.name}</b> entregue na sua casa (posição livre — gire/mova pelo painel do imóvel).`,'money'); audio.cash();
+      refreshPanel(); state.save(); break; }
+    case 'furn-rotate': {
+      const f=(S.furniture||[])[parseInt(a)]; if(!f) break;
+      f.rot=((f.rot||0)+Math.PI/4)%(Math.PI*2); applyFurniture(); refreshPanel(); state.save(); break; }
+    case 'furn-move': {
+      const idx=parseInt(a); const f=(S.furniture||[])[idx]; if(!f) break;
+      const used=new Set((S.furniture||[]).filter((_,i)=>i!==idx).map(x=>x.slot)); used.add(f.slot);
+      const slot=FURN_SLOTS.findIndex((_,i)=>!used.has(i)); if(slot<0){ notify('🛋️ Sem outro espaço livre.','bad'); break; }
+      f.slot=slot; f.x=FURN_SLOTS[slot].x; f.z=FURN_SLOTS[slot].z; applyFurniture();
+      notify('🛋️ Móvel movido.','good'); refreshPanel(); state.save(); break; }
+    case 'furn-sell': {
+      const idx=parseInt(a); const f=(S.furniture||[])[idx]; if(!f) break;
+      const cat=FURNITURE_CATALOG.find(c=>c.id===f.type);
+      const val=Math.round((cat?cat.price:200)*0.5);
+      S.furniture.splice(idx,1); applyFurniture(); S.money+=val; audio.cash();
+      notify(`🛋️ Móvel vendido por ${fmtBRL(val)}.`,'money'); refreshPanel(); state.save(); break; }
+    case 'part-exhaust': {
+      if(!playerEnt) break;
+      const lvl=playerEnt.exhaustLvl||0; if(lvl>=2){ notify('🔩 Escapamento já é nível máximo.'); break; }
+      const cost=[700,1400][lvl];
+      if(!state.spend(cost)){ notify(`💸 Escapamento nível ${lvl+1} custa ${fmtBRL(cost)}.`,'bad'); break; }
+      playerEnt.exhaustLvl=lvl+1; applyVehicleCosmetics(playerEnt);
+      notify(`🔩 Escapamento esportivo nível ${lvl+1} instalado! Ronco e torque maiores.`,'gold'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+    case 'part-susp': {
+      if(!playerEnt) break;
+      const lvl=playerEnt.suspLvl||0; if(lvl>=2){ notify('🔩 Suspensão já é nível máximo.'); break; }
+      const cost=[800,1600][lvl];
+      if(!state.spend(cost)){ notify(`💸 Suspensão nível ${lvl+1} custa ${fmtBRL(cost)}.`,'bad'); break; }
+      playerEnt.suspLvl=lvl+1;
+      notify(`🔩 Suspensão preparada nível ${lvl+1}: mais aderência nas curvas.`,'gold'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+    case 'rim-color': {
+      if(!playerEnt) break;
+      let found=0; playerEnt.mesh.traverse(o=>{ if(o.name==='rim') found++; });
+      if(!found){ notify('🛞 As rodas deste modelo são integradas (GLB) e não aceitam pintura de roda — o visual vem do modelo 3D.','bad'); break; }
+      if(!state.spend(200)){ notify('💸 Pintura de rodas custa R$ 200.','bad'); break; }
+      playerEnt.rimColor=parseInt(a); applyVehicleCosmetics(playerEnt);
+      notify('🛞 Rodas pintadas! (-R$ 200)','good'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+    case 'neon-set': {
+      if(!playerEnt) break;
+      const cost=playerEnt.neon?150:600;
+      if(!state.spend(cost)){ notify(`💸 Neon custa ${fmtBRL(cost)}.`,'bad'); break; }
+      playerEnt.neon=parseInt(a); applyVehicleCosmetics(playerEnt);
+      notify('💜 Neon instalado! A cidade vai te ver chegando.','gold'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+    case 'neon-off': if(playerEnt){ playerEnt.neon=0; applyVehicleCosmetics(playerEnt); notify('💡 Neon desligado.'); refreshPanel(); syncOwned(); state.save(); } break;
+    case 'decal-cycle': {
+      if(!playerEnt) break;
+      const cur=playerEnt.decal||0; const nxt=(cur+1)%3;
+      if(nxt===1 && !state.spend(300)){ notify('💸 Adesivos custam R$ 300.','bad'); break; }
+      playerEnt.decal=nxt; applyVehicleCosmetics(playerEnt);
+      notify(nxt?`🏷️ Adesivos nível ${nxt} aplicados!`:'🏷️ Adesivos removidos.','good'); if(nxt===1)audio.cash();
+      refreshPanel(); syncOwned(); state.save(); break; }
+    case 'plate-set': {
+      if(!playerEnt) break;
+      const inp=document.getElementById('plateInput');
+      const txt=((inp?.value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,7));
+      if(txt.length<4){ notify('🔤 Placa precisa de 4 a 7 letras/números.','bad'); break; }
+      if(!state.spend(100)){ notify('💸 Placa personalizada custa R$ 100.','bad'); break; }
+      playerEnt.plate=txt; applyVehicleCosmetics(playerEnt);
+      notify(`🔤 Placa <b>${txt}</b> instalada! (-R$ 100)`,'gold'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+    case 'wash': {
+      if(!playerEnt) break;
+      if((playerEnt.dirt||0)<5){ notify('🚿 O veículo já está limpo.'); break; }
+      if(!state.spend(40)){ notify('💸 Lavagem custa R$ 40.','bad'); break; }
+      playerEnt.dirt=0; notify('🚿 Lavagem completa! Veículo brilhando. (-R$ 40)','good'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+    case 'gym-train': {
+      if(!state.spend(25)){ notify('💸 Aula custa R$ 25.','bad'); break; }
+      S.energy=clamp(S.energy+20,0,100); S.health=clamp(S.health+8,0,100); S.hunger=clamp(S.hunger-8,0,100); S.hygiene=clamp((S.hygiene??90)-12,0,100);
+      advanceTimeMinutes(30);
+      notify('🏋️ Treino completo! Energia e saúde lá em cima (tome um banho depois 🧼).','good'); audio.cash(); refreshPanel(); state.save(); break; }
+    case 'cinema-watch': {
+      if(!state.spend(35)){ notify('💸 Cinema custa R$ 35 (com pipoca).','bad'); break; }
+      advanceTimeMinutes(90);
+      S.energy=clamp(S.energy+15,0,100); S.hunger=clamp(S.hunger+10,0,100);
+      UI.showDialog('🍿 Cine MotoCity',`Você assistiu “${a}” e saiu renovado(a) da sessão.`,[{label:'👍 Bom filme!',act:'dialog-close',primary:true}]);
+      audio.cash(); refreshPanel(); state.save(); break; }
     case 'save-now': state.save(); notify('💾 Jogo salvo!','good'); break;
     case 'reset-save': UI.showDialog('Apagar salvamento?','Isso apaga dinheiro, veículos, casas e progresso. Tem certeza?',[{label:'Apagar tudo',act:'reset-confirm',primary:true},{label:'Cancelar',act:'dialog-close'}]); break;
     case 'reset-confirm': state.reset(); localStorage.removeItem('projetoMoto1SaveV1'); location.reload(); break;
@@ -1622,11 +2573,12 @@ function updatePlayer(dt){
     let throttle=0,brake=0,steer=0;
     const isMotoP=e.spec.type==='moto';
     let frontBrake=0, handbrake=false, clutch=false, wheelieIn=false;
+    let up=false, down=false, left=false, right=false, shiftKey=false;
     if(!blocked){
-      const up=keys['KeyW']||keys['ArrowUp']||touch.accel;
-      const down=keys['KeyS']||keys['ArrowDown']||touch.brake;
-      const left=keys['KeyA']||keys['ArrowLeft'];
-      const right=keys['KeyD']||keys['ArrowRight'];
+      up=keys['KeyW']||keys['ArrowUp']||touch.accel;
+      down=keys['KeyS']||keys['ArrowDown']||touch.brake;
+      left=keys['KeyA']||keys['ArrowLeft'];
+      right=keys['KeyD']||keys['ArrowRight'];
       if(up) throttle=1;
       if(down){ if(e.speed>0.5) brake=1; else throttle=-0.7; }
       if(keys['Space']){ if(isMotoP) frontBrake=1; else { brake=Math.max(brake,1.2); handbrake=true; } }
@@ -1635,20 +2587,55 @@ function updatePlayer(dt){
       if(touchJoyVec.x) steer=clamp(-touchJoyVec.x*1.4,-1,1);
       if(touchJoyVec.y<-0.25) throttle=1; else if(touchJoyVec.y>0.25){ if(e.speed>0.5) brake=1; else throttle=-0.7; }
       clutch = !!keys['KeyX'] || !!touch.clutch;
-      const shiftKey = !!keys['ShiftLeft']||!!keys['ShiftRight'];
+      shiftKey = !!keys['ShiftLeft']||!!keys['ShiftRight'];
       wheelieIn = isMotoP && shiftKey;              // Shift em moto = empinada
       if(!isMotoP && shiftKey && throttle>0) throttle=1.35; // Shift em carro = nitro
     }
     if(e.fuel<=0){ throttle=0; if(Math.abs(e.speed)<0.1) notifyOnce('nofuel','⛽ Sem combustível! Ligue para o guincho (celular › Emergência) por R$ 200.','bad'); }
     const gearMode = S.settings.gearMode==='manual' ? 'manual' : 'auto';
-    drivePhysics(e,throttle,brake,steer,dt,{wet:isWet(), frontBrake, handbrake, clutch, wheelie:wheelieIn,
-      gearMode, tractionControl:S.settings.traction!==false, shift: gearMode==='manual'?shiftQueued:0});
+    if(e.spec.type==='heli'){
+      // --- helicoptero: voo proprio (W/S frente/tras, A/D gira, Espaco sobe, Shift desce) ---
+      const f=forwardOf(e.heading);
+      e.vel=e.vel||{x:0,z:0};
+      if(e.fuel>0 && !blocked){
+        if(up){ e.vel.x+=f.x*15*dt; e.vel.z+=f.z*15*dt; }
+        if(down){ e.vel.x-=f.x*9*dt; e.vel.z-=f.z*9*dt; }
+        if(left) e.heading=angleNorm(e.heading+dt*1.5);
+        if(right) e.heading=angleNorm(e.heading-dt*1.5);
+        if(keys['Space']) e.vy=(e.vy||0)+15*dt;
+        if(keys['ShiftLeft']||keys['ShiftRight']) e.vy=(e.vy||0)-15*dt;
+      }
+      e.vy=(e.vy||0)*Math.exp(-1.7*dt);
+      if(e.fuel<=0) e.vy-=5*dt;
+      const dr=Math.exp(-0.9*dt); e.vel.x*=dr; e.vel.z*=dr;
+      const hs=Math.hypot(e.vel.x,e.vel.z), topHs=e.spec.top/3.6;
+      if(hs>topHs){ e.vel.x*=topHs/hs; e.vel.z*=topHs/hs; }
+      e.mesh.position.x=clamp(e.mesh.position.x+e.vel.x*dt,-700,700);
+      e.mesh.position.z=clamp(e.mesh.position.z+e.vel.z*dt,-700,700);
+      e.mesh.position.y=clamp(e.mesh.position.y+(e.vy||0)*dt, 0, 55);
+      if(e.mesh.position.y<=0){ e.mesh.position.y=0; e.vy=0; }
+      e.mesh.rotation.y=e.heading;
+      e.mesh.rotation.z=clamp(-steer*0.2,-0.32,0.32);
+      e.mesh.rotation.x=clamp((up?-0.15:0)+(down?0.09:0),-0.28,0.28);
+      e.pitchVis=e.mesh.rotation.x;
+      e.speed=e.vel.x*f.x+e.vel.z*f.z;
+      e.rpm=clamp(0.62+Math.abs(throttle)*0.3+(e.mesh.position.y>0.2?0.08:0),0,1);
+      if(e.fuel>0 && !S.settings.creative) e.fuel=Math.max(0,e.fuel-dt*e.spec.cons*0.7);
+      e.oil=clamp((e.oil??100)-dt*0.012,0,100);
+      e.kmAccum=(e.kmAccum||0)+Math.hypot(e.vel.x,e.vel.z)*dt/1000;
+    } else {
+      drivePhysics(e,throttle,brake,steer,dt,{wet:isWet(), frontBrake, handbrake, clutch, wheelie:wheelieIn,
+        gearMode, tractionControl:S.settings.traction!==false, shift: gearMode==='manual'?shiftQueued:0,
+        consumeFuel: !S.settings.creative});
+      e.kmAccum=(e.kmAccum||0)+Math.abs(e.speed)*dt/1000;
+    }
     shiftQueued=0;
     if(e._fallHurt){ e._fallHurt=false; S.health=clamp(S.health-6,1,100); damageVehicle(e,6); audio.crash(); notify('🤕 Você caiu! Espere levantar... cuidado com as manobras.','bad'); }
     const kmh=Math.abs(e.speed)*3.6;
     player.speedKmh=kmh;
     if(kmh>S.stats.topSpeed) S.stats.topSpeed=kmh;
     S.stats.kmDriven+=Math.abs(e.speed)*dt/1000;
+    { const dkm=Math.abs(e.speed)*dt/1000; S._kmAcc=(S._kmAcc||0)+dkm; if(S._kmAcc>=0.25){ bumpDailyProgress('kmToday',S._kmAcc); S._kmAcc=0; } }
     player.heading=e.heading;
     // jogador sentado na moto/carro (ou caído ao lado dela)
     if(e.fallen>0){
@@ -1666,7 +2653,7 @@ function updatePlayer(dt){
       animatePerson(playerMesh,elapsed,0,true);
       if(playerMesh.userData.helmet) playerMesh.userData.helmet.visible=e.spec.type==='moto'||e.model==='scooter';
       const fpView = camMode==='handlebar'||camMode==='interior';
-      playerMesh.visible = !fpView && e.spec.type!=='carro'&&e.spec.type!=='truck'&&e.spec.type!=='police'&&e.spec.type!=='ambulance';
+      playerMesh.visible = !fpView && e.spec.type!=='carro'&&e.spec.type!=='truck'&&e.spec.type!=='police'&&e.spec.type!=='ambulance'&&e.spec.type!=='heli';
       if(wasFallen) notify('🧍 Você se levantou. A moto está de pé — pilote com cuidado!','good');
     }
     wasFallen = e.fallen>0;
@@ -1725,7 +2712,17 @@ $('photoBtn')?.addEventListener('click',()=>{
   a.download='projeto-moto-1-foto.png';
   a.href=renderer.domElement.toDataURL('image/png');
   a.click();
-  notify('📸 Foto salva!','good');
+  try{
+    const c=document.createElement('canvas');
+    c.width=320; c.height=Math.max(60,Math.round(320*renderer.domElement.height/Math.max(1,renderer.domElement.width)));
+    c.getContext('2d').drawImage(renderer.domElement,0,0,c.width,c.height);
+    S.photos=S.photos||[];
+    S.photos.unshift({date:`Dia ${S.day} · ${state.clock()}`, img:c.toDataURL('image/jpeg',0.65)});
+    S.photos=S.photos.slice(0,12);
+    bumpDailyProgress('photosToday',1);
+    state.save();
+  }catch(e){}
+  notify('📸 Foto salva e guardada na galeria do celular!','good');
 });
 function updateCamera(dt){
   const target=playerEnt?playerEnt.mesh.position:player.pos;
@@ -1789,9 +2786,93 @@ function updateAudio(dt){
   audio.updateRadio(dt,S.settings.radio,S.settings.music&&playing,!!playerEnt);
 }
 
-// ---------- menu / pausa ----------
-$('btnPlay').addEventListener('click',()=>{ startGame(false); });
-$('btnContinue').addEventListener('click',()=>{ startGame(true); });
+// ---------- menu / pausa / slots / criacao de personagem (secoes 1 e 7) ----------
+let charSel={skin:0xf2c79b, hair:0x3e2723};
+function renderSaveSlots(){
+  const box=$('saveSlots'); if(!box) return;
+  box.innerHTML='';
+  ['slot1','slot2','slot3'].forEach((slot,i)=>{
+    let info='Slot vazio — toque para jogar aqui';
+    let data=null;
+    try{ const raw=localStorage.getItem(slotKey(slot)); if(raw) data=JSON.parse(raw); }catch(e){}
+    if(data && data.version===1){
+      info=`Dia ${data.day} · Nv ${data.level} · ${fmtBRL(data.money||0)}${data.character?.name?` · ${data.character.name}`:''}`;
+    }
+    const b=document.createElement('button');
+    b.className='slotCard'+(state.slot===slot?' sel':'');
+    b.innerHTML=`<b>💾 Slot ${i+1}${state.slot===slot?' ✓':''}</b><small>${info}</small>`;
+    b.addEventListener('click',()=>{
+      if(state.slot!==slot){ localStorage.setItem('projetoMoto1Slot',slot); location.reload(); }
+    });
+    box.appendChild(b);
+  });
+}
+function openCharCreate(){
+  const el=$('charCreate'); if(!el) return;
+  el.classList.remove('hidden');
+  const skinsBox=$('charSkins'), hairBox=$('charHairColors');
+  if(skinsBox && !skinsBox.children.length){
+    [0xffdbac,0xf2c79b,0xe0ac69,0xc68863,0x8d5524,0x6b4423].forEach(c=>{
+      const b=document.createElement('button');
+      b.className='swatchBtn'; b.style.background='#'+c.toString(16).padStart(6,'0'); b.dataset.skin=c;
+      b.addEventListener('click',()=>{ charSel.skin=c; document.querySelectorAll('#charSkins .swatchBtn').forEach(x=>x.classList.toggle('sel',x.dataset.skin==String(c))); applyCharacter({...charSel, style:$('charStyle').value}); });
+      skinsBox.appendChild(b);
+    });
+    [0x3e2723,0x212121,0x795548,0xd7ccc8,0xc62828,0xf9a825,0x4fc3f7].forEach(c=>{
+      const b=document.createElement('button');
+      b.className='swatchBtn'; b.style.background='#'+c.toString(16).padStart(6,'0'); b.dataset.hair=c;
+      b.addEventListener('click',()=>{ charSel.hair=c; document.querySelectorAll('#charHairColors .swatchBtn').forEach(x=>x.classList.toggle('sel',x.dataset.hair==String(c))); applyCharacter({...charSel, style:$('charStyle').value}); });
+      hairBox.appendChild(b);
+    });
+    const outSel=$('charOutfit');
+    OUTFITS.forEach(o=>{ const op=document.createElement('option'); op.value=o.id; op.textContent=o.name; outSel.appendChild(op); });
+    $('charStyle').addEventListener('change',e=>applyCharacter({...charSel, style:e.target.value}));
+    $('charRandom').addEventListener('click',()=>{
+      charSel={skin:pick([0xffdbac,0xf2c79b,0xe0ac69,0xc68863,0x8d5524]), hair:pick([0x3e2723,0x212121,0x795548,0xd7ccc8,0xc62828,0xf9a825])};
+      $('charStyle').value=pick(['curto','longo','moicano','careca']);
+      $('charName').value=pick(['Rafa','Gabi','Leo','Nina','Caio','Bia','Ruan','Lara']);
+      applyCharacter({...charSel, style:$('charStyle').value});
+      document.querySelectorAll('#charSkins .swatchBtn').forEach(x=>x.classList.toggle('sel',x.dataset.skin==String(charSel.skin)));
+      document.querySelectorAll('#charHairColors .swatchBtn').forEach(x=>x.classList.toggle('sel',x.dataset.hair==String(charSel.hair)));
+    });
+    $('charStart').addEventListener('click',()=>{
+      const nome=($('charName').value||'').trim() || 'Piloto(a)';
+      S.character={name:nome, gender:$('charGender').value, skin:charSel.skin, hair:charSel.hair, style:$('charStyle').value};
+      S.outfit=$('charOutfit').value||'casual';
+      S.tutorialDone=false;
+      applyOutfit(); applyCharacter();
+      el.classList.add('hidden');
+      state.save();
+      notify(`👋 Bem-vindo(a) a Moto City, <b>${nome}</b>! Tutorial rápido começando...`,'gold');
+      startTutorial();
+    });
+  }
+  applyCharacter({...charSel, style:$('charStyle')?.value||'curto'});
+}
+$('btnPlay').addEventListener('click',()=>{
+  if(hadSave){
+    UI.showDialog('▶ Novo jogo',`Já existe progresso neste slot (Dia ${S.day} · Nível ${S.level}). Começar de novo apaga esse progresso. Troque de slot acima para manter os dois.`,[{label:'🗑️ Apagar e começar de novo',act:'newgame-confirm',primary:true},{label:'Cancelar',act:'dialog-close'}]);
+    return;
+  }
+  startGame(false);
+  if(!S.character) openCharCreate();
+  else if(!S.tutorialDone) startTutorial();
+});
+$('btnContinue').addEventListener('click',()=>{
+  startGame(true);
+  if(!S.character){ S.character={name:'Piloto(a)', gender:'outro', skin:0xf2c79b, hair:0x3e2723, style:'curto'}; S.tutorialDone=true; applyCharacter(); state.save(); }
+});
+$('btnMenuConfig')?.addEventListener('click',()=>{
+  const mc=$('menuConfig'); mc.classList.remove('hidden');
+  $('mcVolume').value=Math.round((S.settings.volume??0.7)*100);
+  $('mcQuality').value=S.settings.quality||'alta';
+  $('mcGear').value=S.settings.gearMode||'auto';
+  $('mcCreative').value=String(!!S.settings.creative);
+});
+$('mcVolume')?.addEventListener('change',e=>applySetting('volume',e.target.value));
+$('mcQuality')?.addEventListener('change',e=>applySetting('quality',e.target.value));
+$('mcGear')?.addEventListener('change',e=>applySetting('gearmode',e.target.value));
+$('mcCreative')?.addEventListener('change',e=>applySetting('creative',e.target.value));
 $('btnHow').addEventListener('click',()=>$('helpOverlay').classList.remove('hidden'));
 $('btnResume').addEventListener('click',()=>togglePause(false));
 $('btnSavePause').addEventListener('click',()=>{ syncOwned(); state.save(); notify('💾 Salvo!','good'); });
@@ -1811,12 +2892,13 @@ function startGame(cont){
   }
   UI.setBadge();
 }
+renderSaveSlots();
 if(hadSave){
   $('btnContinue').classList.remove('hidden');
-  $('btnPlay').textContent='▶ Novo jogo (continua o save)';
-  $('saveInfo').textContent=`💾 Save encontrado: Dia ${S.day} · ${state.clock()} · Nível ${S.level} · ${fmtBRL(S.money)} · ${S.vehicles.length} veículo(s)`;
+  $('btnPlay').textContent='▶ Novo jogo (neste slot)';
+  $('saveInfo').textContent=`💾 Slot atual: Dia ${S.day} · ${state.clock()} · Nível ${S.level} · ${fmtBRL(S.money)} · ${S.vehicles.length} veículo(s)${S.character?.name?` · ${S.character.name}`:''}`;
 } else {
-  $('saveInfo').textContent='Sem salvamento ainda — sua jornada começa agora!';
+  $('saveInfo').textContent='Slot vazio — Jogar cria seu personagem e começa a jornada!';
 }
 
 // ---------- loop principal ----------
@@ -1845,10 +2927,13 @@ function loop(){
     // relógio e necessidades
     const gameMin=dt*0.5; // 1s real = 0.5min de jogo
     advanceTimeMinutes(gameMin);
+    if(S.work?.status==='shift') S.work.shiftMin=(S.work.shiftMin||0)+gameMin;
+    if(testDrive && elapsed>testDrive.until) endTestDrive('tempo esgotado');
     // necessidades por hora de jogo
     S.hunger=clamp(S.hunger-gameMin*(5/60),0,100);
     S.thirst=clamp(S.thirst-gameMin*(7/60),0,100);
     S.energy=clamp(S.energy-gameMin*(4/60)*(playerEnt?0.6:1),0,100);
+    S.hygiene=clamp((S.hygiene??90)-gameMin*0.02-((!playerEnt&&onFootSpeed>6)?dt*0.35:0),0,100);
     if(S.hunger<=0||S.thirst<=0){ S.health=clamp(S.health-dt*0.6,1,100); if(Math.random()<dt*0.05) notify('⚠ Você está morrendo de fome/sede! Compre comida no mercado.','bad'); }
     else if(S.hunger>35&&S.thirst>35&&S.health<100){ S.health=clamp(S.health+dt*0.5,0,100); }
     if(S.energy<=0){ S.health=clamp(S.health-dt*0.25,1,100); }
@@ -1871,6 +2956,8 @@ function loop(){
     minimapTimer+=dt; if(minimapTimer>0.1){ minimapTimer=0; UI.drawMinimap(); }
   }
   world.update(dt,S.timeMin,S.weather,player.pos,tSec);
+  sketchfabPeople.forEach((p,i)=>{ p.rotation.y=p.userData.baseRot+Math.sin(elapsed*0.6+i*1.7)*0.18; p.position.y=Math.abs(Math.sin(elapsed*1.8+i))*0.025; });
+  furnitureGroup.visible = player.pos.x>850;
   updateCamera(dt);
   updateAudio(dt);
   updateHeadlight();

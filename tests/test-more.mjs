@@ -11,6 +11,7 @@ page.on('pageerror', e=>errors.push('PAGEERROR: '+(e.stack||e.message).split('\n
 await page.goto('http://127.0.0.1:8765/game.html', {waitUntil:'networkidle0', timeout:60000});
 await new Promise(r=>setTimeout(r,3500));
 await page.click('#btnPlay');
+await page.evaluate(()=>{ const c=document.getElementById('charCreate'); if(c && !c.classList.contains('hidden')){ document.getElementById('charName').value='Teste'; document.getElementById('charStart').click(); } });
 await new Promise(r=>setTimeout(r,600));
 // entra na moto
 await page.evaluate(()=>window.APP.player.pos.set(11,0,75));

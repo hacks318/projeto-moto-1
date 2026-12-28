@@ -14,6 +14,7 @@ await new Promise(r=>setTimeout(r,4000));
 await page.screenshot({path:process.env.TEMP+'\\moto-menu.png'});
 // Jogar
 await page.click('#btnPlay');
+await page.evaluate(()=>{ const c=document.getElementById('charCreate'); if(c && !c.classList.contains('hidden')){ document.getElementById('charName').value='Teste'; document.getElementById('charStart').click(); } });
 await new Promise(r=>setTimeout(r,1500));
 // posiciona ao lado da moto inicial (headless roda em câmera lenta) e entra com E
 await page.evaluate(()=>{ const A=window.APP; A.player.pos.set(11,0,75); A.player.heading=0; });

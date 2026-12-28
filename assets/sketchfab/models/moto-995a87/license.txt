@@ -1,0 +1,11 @@
+Model Information:
+* title:	Lowpoly motorcycle for unity mobile game
+* source:	https://sketchfab.com/3d-models/lowpoly-motorcycle-for-unity-mobile-game-995a8768a4884fa4b20f6c8ac0d8b656
+* author:	Julio Cesar (https://sketchfab.com/cesar4091)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Lowpoly motorcycle for unity mobile game" (https://sketchfab.com/3d-models/lowpoly-motorcycle-for-unity-mobile-game-995a8768a4884fa4b20f6c8ac0d8b656) by Julio Cesar (https://sketchfab.com/cesar4091) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

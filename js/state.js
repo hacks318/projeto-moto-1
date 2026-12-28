@@ -19,17 +19,31 @@ export function defaultState(){
     stats:{earned:0, jobs:0, jobsNoFine:0, racesWon:0, kmDriven:0, topSpeed:0, finesCount:0, deliveries:0},
     achievements:{},
     messages:[{from:'Redação Moto1 News', text:'Bem-vindo a Moto City! Use o celular (tecla P) para trabalhos, missões e banco. Aperte M para o mapa.', time:'08:00', app:'noticias'}],
-    settings:{volume:0.7, radio:'pop', quality:'alta', music:true},
+    settings:{volume:0.7, radio:'pop', quality:'alta', music:true, gearMode:'auto', traction:true, creative:false, wallpaper:'padrao'},
     quest:null,
     lastDaily:0,
+    // --- expansao: personagem, tutorial, vida, trabalho, colecionaveis, negocios ---
+    character:null, tutorialDone:false, hygiene:90,
+    work:{jobId:null, status:'idle', shiftMin:0, earnedToday:0, gigsDone:0, rating:5, history:[], offer:null, lastDay:0},
+    calls:[], photos:[], social:null, collectibles:[], businesses:{}, friendships:{},
+    license:{level:0, points:0}, daily:{day:0, done:{}},
   };
 }
 
+export function slotKey(slot){ return 'projetoMoto1Save_' + slot; }
 export class GameState{
-  constructor(){ this.s = defaultState(); }
+  constructor(slot='slot1'){
+    this.slot = slot;
+    this.key = slotKey(slot);
+    this.s = defaultState();
+  }
   load(){
     try{
-      const raw = localStorage.getItem(SAVE_KEY);
+      let raw = localStorage.getItem(this.key);
+      if(!raw && this.slot==='slot1'){
+        const legacy = localStorage.getItem(SAVE_KEY); // migra save antigo (pre-slots)
+        if(legacy){ try{ localStorage.setItem(this.key, legacy); }catch(e){} raw = legacy; }
+      }
       if(!raw) return false;
       const parsed = JSON.parse(raw);
       if(parsed && parsed.version===1){ this.s = Object.assign(defaultState(), parsed); return true; }
@@ -37,14 +51,14 @@ export class GameState{
     return false;
   }
   save(){
-    try{ this.s.pos = this._pos || this.s.pos; localStorage.setItem(SAVE_KEY, JSON.stringify(this.s)); return true; }
+    try{ this.s.pos = this._pos || this.s.pos; localStorage.setItem(this.key, JSON.stringify(this.s)); return true; }
     catch(e){ console.warn('save', e); return false; }
   }
-  reset(){ localStorage.removeItem(SAVE_KEY); this.s = defaultState(); }
+  reset(){ localStorage.removeItem(this.key); this.s = defaultState(); }
   get money(){ return this.s.money; }
   total(){ return this.s.money + this.s.bank; }
   addMoney(v, app){ this.s.money += v; if(v>0) this.s.stats.earned += v; if(app) app.refreshHUD?.(); }
-  spend(v){ if(this.s.money < v) return false; this.s.money -= v; return true; }
+  spend(v){ if(this.s.money < v) return false; this.s.money -= v; const s=this.s; s.daily=s.daily||{day:s.day,done:{},progress:{}}; s.daily.progress=s.daily.progress||{}; s.daily.progress.spendToday=(s.daily.progress.spendToday||0)+v; return true; }
   addBank(v){ this.s.bank += v; }
   xpGain(amount, notify){
     this.s.xp += amount;

@@ -1,0 +1,11 @@
+Model Information:
+* title:	Motorcycle low poly
+* source:	https://sketchfab.com/3d-models/motorcycle-low-poly-a8444c6e520a49cabc72ec02c254f000
+* author:	Thehakan (https://sketchfab.com/thehakan)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Motorcycle low poly" (https://sketchfab.com/3d-models/motorcycle-low-poly-a8444c6e520a49cabc72ec02c254f000) by Thehakan (https://sketchfab.com/thehakan) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

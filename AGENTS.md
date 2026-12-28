@@ -139,5 +139,5 @@ Detalhes que os testes esperam (não quebre à toa): jogador nasce em ~(6,60) e 
 
 ## 10. Estado atual e próximos passos
 
-- **Feito:** base completa (itens 1–21 do pedido original) + **Seção 5 (física)** da expansão. Último commit: ver `git log`.
-- **Próximo (ordem do dono):** Seção 4 (veículos: SUV/picape/ônibus/van/táxi/custom/naked/bicicleta/barco/helicóptero, concessionária pelo celular com test drive/financiamento/usados, chamar veículo, modo criativo), depois 7 (celular expandido + App Trabalho), 2 (casa inicial detalhada + móveis), 3 (mapa expandido) e as demais — **sempre uma por vez, com sua aprovação entre elas**.
+- **Feito:** base completa (itens 1–21 do pedido original) + expansão inteira (Seções 5, 4, 7, 2, 6, 3, 1, 8, 9, 10, 11, 12, 13 no núcleo — ver `EXPANSION.md`). Inclui 26 veículos (modelos GLTF do Sketchfab, CC Attribution, em `assets/sketchfab/models/` com créditos em `CREDITS.json`), ruas do Sketchfab instanciadas no mapa, personagens 3D, praia/porto/serra, pedágios/radares, pistas esportivas, negócios próprios e desafios diários. Último commit: ver `git log`.
+- **Próximo:** polimento contínuo (interiores dedicados por loja, prova de habilitação, chunking/gamepad) — sempre via testes em `tests/` e sem quebrar saves antigos (novos campos com default após o load; save em 3 slots `projetoMoto1Save_slot1..3`, chave legada migrada).

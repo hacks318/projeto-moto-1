@@ -8,11 +8,14 @@
 ## Status
 
 - [x] **Seção 5 — Pilotagem e física** (implementada)
-- [ ] Seção 4 — Veículos (mais modelos, concessionária pelo celular, financiamento, test drive, criativo)
-- [ ] Seção 7 — Celular (Pix, garagem, delivery, rede social, câmera/galeria, papel de parede, App Trabalho…)
-- [ ] Seção 2 — Casa inicial detalhada + loja de móveis
-- [ ] Seção 3 — Mapa expandido (praia, serra, porto, cidade vizinha, pedágios, interiores, viagem rápida)
-- [ ] Seções 1, 6, 8, 9, 10, 11, 12, 13 — menu/personagem, oficina expandida, economia/negócios, NPCs, trânsito/leis, missões, visual/som, configurações
+- [x] **Seção 4 — Veículos** (26 modelos: Sketchfab GLTF + procedurais, concessionária pelo celular, financiamento, test drive, usados, criativo, chamar veículo, vista 3D)
+- [x] **Seção 7 — Celular** (Pix, garagem, delivery, táxi, rede social, câmera/galeria, papel de parede, App Trabalho com expediente/gorjetas/avaliação)
+- [x] **Seção 2 — Casa detalhada + móveis** (quarto/cozinha/banheiro/garagem, cama, guarda-roupa, geladeira, fogão, chuveiro, TV; loja de móveis com posicionamento/girar/mover/vender; higiene)
+- [x] **Seção 6 — Oficina expandida** (escapamento, suspensão, rodas, adesivos, neon, placa, pintura por peça, lava-rápido, sujeira; roupas/jaquetas/luvas/boné/óculos)
+- [x] **Seção 3 — Mapa expandido** (praia sul + porto leste com água das WATER_ZONES, serra com mirante, estrada de acesso, pedágios, radares, pistas de arrancada/motocross/manobras, viagem rápida paga; ruas do Sketchfab instanciadas sobre as vias)
+- [x] **Seções 1, 8, 9, 10, 11, 12, 13 (núcleo)** — menu 3 slots + criação de personagem + tutorial; negócios próprios com funcionários/lucro diário; higiene/academia/cinema/shopping; radares e pedágio com multa; desafios diários, arrancada, motocross, manobras e recordes; dia/noite/chuva/neblina; configurações de gráfico/volume/marchas/criativo
+
+Pendências menores (polimento futuro, não bloqueiam o jogo): interior dedicado por tipo de loja (hoje são painéis funcionais), setas de mudança de faixa e multa por placa, prova de habilitação completa, chunking do mapa e gamepad.
 
 ## Seção 5 implementada — detalhes
 

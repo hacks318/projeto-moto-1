@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b1026">
 <link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
 <body>
 <div id="gameCanvas"></div>
@@ -29,6 +30,7 @@
       <div class="needRow"><span>🍔</span><div class="bar"><div id="barHunger"></div></div></div>
       <div class="needRow"><span>💧</span><div class="bar"><div id="barThirst"></div></div></div>
       <div class="needRow"><span>⚡</span><div class="bar"><div id="barEnergy"></div></div></div>
+      <div class="needRow"><span>🧼</span><div class="bar"><div id="barHygiene"></div></div></div>
     </div>
   </div>
   <div id="missionTracker">
@@ -138,15 +140,54 @@
     <div class="logo">🏍️</div>
     <h1>PROJETO <span>MOTO 1</span></h1>
     <p class="tag">Simulador de vida em mundo aberto — motos, empregos, polícia, cidade viva.</p>
+    <div id="saveSlots" class="saveSlots"></div>
     <div class="startBtns">
       <button id="btnPlay" class="btn primary bigBtn">▶ Jogar</button>
       <button id="btnContinue" class="btn bigBtn hidden">💾 Continuar salvamento</button>
       <button id="btnHow" class="btn bigBtn">🎮 Como jogar</button>
+      <button id="btnMenuConfig" class="btn bigBtn">⚙️ Configurações</button>
       <a class="btn bigBtn" href="index.html">🌐 Site / Baixar App</a>
     </div>
     <p class="hint" id="saveInfo"></p>
     <p class="hint">Progresso salvo automaticamente no navegador (localStorage).</p>
   </div>
+</div>
+
+<!-- Criação de personagem -->
+<div id="charCreate" class="hidden centerCard" style="z-index:70">
+  <h2>🧑 Criar personagem</h2>
+  <label class="charLabel">Nome <input id="charName" type="text" maxlength="24" placeholder="Ex.: Rafa" class="charInput"></label>
+  <label class="charLabel">Gênero
+    <select id="charGender" class="charInput"><option value="masculino">Masculino</option><option value="feminino">Feminino</option><option value="outro">Outro</option></select>
+  </label>
+  <div class="charLabel">Tom de pele</div><div id="charSkins" class="row wrap" style="margin-bottom:8px"></div>
+  <div class="charLabel">Cor do cabelo</div><div id="charHairColors" class="row wrap" style="margin-bottom:8px"></div>
+  <label class="charLabel">Estilo de cabelo
+    <select id="charStyle" class="charInput"><option value="curto">Curto</option><option value="longo">Longo</option><option value="moicano">Moicano</option><option value="careca">Careca</option></select>
+  </label>
+  <label class="charLabel">Roupa inicial
+    <select id="charOutfit" class="charInput"></select>
+  </label>
+  <div class="row wrap" style="margin-top:14px">
+    <button id="charRandom" class="btn">🎲 Aleatório</button>
+    <button id="charStart" class="btn primary" style="flex:1">Começar a vida em Moto City ▶</button>
+  </div>
+</div>
+
+<!-- Configurações do menu -->
+<div id="menuConfig" class="hidden centerCard" style="z-index:70">
+  <h2>⚙️ Configurações</h2>
+  <label class="charLabel">Volume <input id="mcVolume" type="range" min="0" max="100" class="charInput"></label>
+  <label class="charLabel">Gráficos
+    <select id="mcQuality" class="charInput"><option value="alta">Alta</option><option value="media">Média</option><option value="baixa">Baixa</option></select>
+  </label>
+  <label class="charLabel">Marchas
+    <select id="mcGear" class="charInput"><option value="auto">Automático</option><option value="manual">Manual</option></select>
+  </label>
+  <label class="charLabel">Modo criativo
+    <select id="mcCreative" class="charInput"><option value="false">Desligado</option><option value="true">Ligado</option></select>
+  </label>
+  <button class="btn primary block" onclick="document.getElementById('menuConfig').classList.add('hidden')">Fechar</button>
 </div>
 
 <!-- Pausa -->

@@ -1,6 +1,6 @@
 // PROJETO MOTO 1 — veículos, trânsito (IA), pedestres e física arcade
 import * as THREE from '../vendor/three.module.js';
-import { VEHICLES, TRAFFIC_MODELS, TRAFFIC_COLORS, ROAD_XS, HIGHWAY } from './data.js';
+import { VEHICLES, TRAFFIC_MODELS, TRAFFIC_COLORS, ROAD_XS, HIGHWAY, WATER_ZONES } from './data.js';
 import { makeVehicleMesh, makePerson, animatePerson } from './models.js';
 import { clamp, rand, pick } from './state.js';
 
@@ -21,6 +21,7 @@ export function createVehicle(scene, model, opt={}){
     // --- fisica secao 5: vetor de velocidade, marchas, mecanica ---
     vel:null, gear:1, rpm:0.25, shiftTimer:0, oil:opt.oil ?? 100, brakeWear:opt.brakeWear ?? 100,
     tireFlat:!!opt.tireFlat, pitchVis:0, rollVis:0, leanVis:0, wheelie:0, stoppie:0, slip:0,
+    exhaustLvl:opt.exhaustLvl||0, suspLvl:opt.suspLvl||0, neon:opt.neon||0, decal:opt.decal||0, dirt:opt.dirt||0, rimColor:opt.rimColor||0, kmAccum:opt.km||0,
     fallen:0, fallSide:1, fallPitch:0, instability:0, _lx:undefined, _lz:undefined, _physT:0, _fallHurt:false,
     radius: Math.max(spec.wid, spec.len*0.32),
     ai: opt.ai || {},
@@ -56,6 +57,8 @@ export function drivePhysics(e, throttle, brake, steer, dt, opts={}){
 
   // vetor de velocidade (inercia): inicializa / ressincroniza apos teleporte
   if(!e.vel) e.vel = {x:0, z:0};
+  const inWater = (WATER_ZONES||[]).some(zn=>e.mesh.position.x>=zn.x1 && e.mesh.position.x<=zn.x2 && e.mesh.position.z>=zn.z1 && e.mesh.position.z<=zn.z2);
+  e.inWater = inWater;
   const fC0 = forwardOf(e.heading);
   if(e._lx === undefined || Math.hypot(e.mesh.position.x-e._lx, e.mesh.position.z-e._lz) > 14){
     e.vel = {x:fC0.x*(e.speed||0), z:fC0.z*(e.speed||0)};
@@ -117,10 +120,10 @@ export function drivePhysics(e, throttle, brake, steer, dt, opts={}){
   const wheelspin = throttle > 0.65 && e.gear >= 1 && e.gear <= 2 && vf < gearTop*0.55;
   e.wheelspin = wheelspin;
   let engForce = 0;
-  if(e.fuel > 0 && !clutchOn){
+  if((spec.noFuel || e.fuel > 0) && !clutchOn){
     if(throttle > 0){
       const curve = 0.55 + 0.65*Math.sin(Math.PI*clamp(e.rpm, 0.05, 1));
-      engForce = spec.accel*(1+up.motor*0.12)*dmgMul*oilMul*curve*throttle;
+      engForce = spec.accel*(1+up.motor*0.12)*(1+(e.exhaustLvl||0)*0.04)*dmgMul*oilMul*curve*throttle;
       if(wheelspin && opts.tractionControl !== false){ engForce *= 0.45; e.rpm = Math.min(e.rpm, 0.85); }
       else if(wheelspin){ e.rpm = Math.min(1.06, e.rpm + dt*1.6); }
       engForce *= Math.max(0.12, 1 - Math.max(0, vf)/Math.max(1, topMs)*0.75); // taper pela vel. maxima geral
@@ -151,6 +154,9 @@ export function drivePhysics(e, throttle, brake, steer, dt, opts={}){
   // teto por marcha
   if(e.gear > 0) vf = Math.min(vf, gearTop*1.03); else vf = Math.max(vf, -9.5);
   vf = clamp(vf, -topMs, topMs);
+  // agua: barco so anda na agua; jet ski anda devagar na terra
+  if(spec.waterOnly && !inWater){ vf *= Math.exp(-5*dt); vf = clamp(vf, -1.5, 1.5); }
+  else if(spec.amphibious && !inWater){ vf = clamp(vf, -6, 6); }
 
   // --- direcao (guinada) ---
   e.steerVis = clamp(steer, -1, 1);
@@ -164,7 +170,7 @@ export function drivePhysics(e, throttle, brake, steer, dt, opts={}){
   e.heading = angleNorm(e.heading);
 
   // --- grip lateral / derrapagem ---
-  let grip = spec.grip*(1+up.pneu*0.12)*(wet?0.62:1)*(e.tireFlat?0.5:1);
+  let grip = spec.grip*(1+up.pneu*0.12)*(1+(e.suspLvl||0)*0.08)*(wet?0.62:1)*(e.tireFlat?0.5:1)*(inWater?0.35:1)*Math.max(0.7, 1-Math.max(0,(e.dirt||0)-50)*0.002);
   if(opts.handbrake) grip *= 0.3;
   if(wheelspin && opts.tractionControl === false) grip *= 0.72;
   vr *= Math.exp(-grip*dt);
@@ -178,11 +184,12 @@ export function drivePhysics(e, throttle, brake, steer, dt, opts={}){
   e.speed = vf;
 
   // --- consumo, oleo e desgaste do motor ---
-  if(opts.consumeFuel !== false){
+  if(opts.consumeFuel !== false && !spec.noFuel){
     const load = Math.abs(throttle)*(clutchOn?0.5:1);
     e.fuel = clamp(e.fuel - load*spec.cons*(0.35+(e.rpm||0.3))*dt*1.5, 0, spec.tank);
   }
   e.oil = clamp((e.oil ?? 100) - dt*(0.008 + Math.abs(throttle)*(e.rpm||0.3)*0.022)*(spec.type==='truck'?1.5:1), 0, 100);
+  e.dirt = clamp((e.dirt||0) + Math.abs(vf)*dt*0.005*(wet?2.2:1), 0, 100); // poeira/chuva sujam o veiculo
   if(e.oil <= 0) e.damage = clamp(e.damage + dt*1.4, 0, 100);
 
   // --- visual: inclinacao, empinada, stoppie, suspensao ---
@@ -208,7 +215,8 @@ export function drivePhysics(e, throttle, brake, steer, dt, opts={}){
 
   e.mesh.rotation.y = e.heading;
   const spin = vf*dt/0.35;
-  e.mesh.userData.wheels?.forEach(w=>{ w.rotation.x += spin; });
+  if(e.glbWheels?.length){ const ax=e.wheelAxis||'x'; e.glbWheels.forEach(w=>{ w.rotation[ax] += spin; }); }
+  else e.mesh.userData.wheels?.forEach(w=>{ w.rotation.x += spin; });
   const pitchSquat = clamp(-engForce*0.004, -0.07, 0.09);
   if(isMoto){
     e.mesh.rotation.z = -e.leanVis;

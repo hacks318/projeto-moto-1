@@ -44,7 +44,7 @@ export function updateHUD(){
   $('wantedStars').innerHTML = s.wanted>0? stars(s.wanted):'';
   $('wantedBox').classList.toggle('hidden', !(s.wanted>0));
   const setBar=(id,v)=>{ const el=$(id); if(el) el.style.width=clamp(v,0,100)+'%'; };
-  setBar('barHealth',s.health); setBar('barHunger',s.hunger); setBar('barThirst',s.thirst); setBar('barEnergy',s.energy);
+  setBar('barHealth',s.health); setBar('barHunger',s.hunger); setBar('barThirst',s.thirst); setBar('barEnergy',s.energy); setBar('barHygiene',s.hygiene??90);
   // velocímetro
   const kmh = Math.round(Math.abs(p.speedKmh||0));
   $('speedNum').textContent=kmh;
@@ -73,6 +73,7 @@ export function updateHUD(){
     mt.classList.remove('hidden');
     $('missionTitle').textContent=q.title;
     $('missionObj').innerHTML=q.objective||'';
+    if(q.type==='tutorial') $('missionObj').innerHTML+='<br><button class="btn sm" data-act="tutorial-skip">⏩ Pular tutorial</button>';
     if(q.timer!==undefined && q.timer!==null){
       $('missionTimer').textContent = q.timer>0? `⏱ ${Math.floor(q.timer/60)}:${String(Math.floor(q.timer%60)).padStart(2,'0')}` : '⏰ ATRASADO (recompensa menor)';
       $('missionTimer').classList.toggle('late', q.timer<=0);
@@ -240,6 +241,20 @@ const PHONE_APPS=[
   {id:'mensagens',icon:'💬',label:'Mensagens',color:'#fb8c00',badge:()=>APP?.state.s.messages.filter(m=>!m.read).length||0},
   {id:'gps',icon:'🗺️',label:'GPS',color:'#1e88e5'},
   {id:'empregos',icon:'💼',label:'Empregos',color:'#43a047'},
+  {id:'trabalho',icon:'🧾',label:'Trabalho',color:'#ef6c00',badge:()=>APP?.state.s.work?.offer?1:0},
+  {id:'pix',icon:'💸',label:'Pix',color:'#00bfa5'},
+  {id:'garagem',icon:'🚗',label:'Garagem',color:'#546e7a'},
+  {id:'veiculos',icon:'🏍️',label:'Veículos',color:'#fb8c00'},
+  {id:'imobiliaria',icon:'🏠',label:'Imóveis',color:'#8e24aa'},
+  {id:'delivery',icon:'🛵',label:'Delivery',color:'#43a047'},
+  {id:'taxiapp',icon:'🚕',label:'Táxi/App',color:'#fdd835'},
+  {id:'mecanico',icon:'🔧',label:'Mecânico',color:'#78909c'},
+  {id:'social',icon:'🌐',label:'Social',color:'#1e88e5'},
+  {id:'camera',icon:'📷',label:'Câmera',color:'#5e35b1'},
+  {id:'galeria',icon:'🖼️',label:'Galeria',color:'#00838f'},
+  {id:'ligacoes',icon:'📞',label:'Ligações',color:'#2e7d32'},
+  {id:'relogio',icon:'🕐',label:'Relógio',color:'#37474f'},
+  {id:'notificacoes',icon:'🔔',label:'Avisos',color:'#fb8c00',badge:()=>APP?.state.s.messages.filter(m=>!m.read).length||0},
   {id:'missoes',icon:'🎯',label:'Missões',color:'#e53935'},
   {id:'loja',icon:'🛍️',label:'Loja',color:'#8e24aa'},
   {id:'multas',icon:'🧾',label:'Multas',color:'#fb8c00'},
@@ -254,6 +269,8 @@ function phoneHeader(title){
 export function renderPhone(appId){
   if(!APP) return; phoneApp=appId||'home';
   const body=$('phoneBody'); const s=APP.state.s;
+  const WALLS={padrao:'', moto:'radial-gradient(circle at 50% 0%,#7a3c00,#101c30 70%)', policia:'linear-gradient(160deg,#0d2a5e,#5e0d16 85%)', praia:'linear-gradient(180deg,#0077b6,#90e0c8 70%,#e8d8a0)', noite:'radial-gradient(circle at 50% 0%,#311b92,#0a0a1f 75%)'};
+  body.style.background = WALLS[s.settings.wallpaper]||'';
   const head=$('phoneStatus');
   head.innerHTML=`<span>${APP.state.clock()} · Dia ${s.day}</span><span>📶 🔋 ${Math.round(s.energy)}%</span>`;
   if(phoneApp==='home'){
@@ -338,12 +355,105 @@ export function renderPhone(appId){
     <button class="btn block" data-act="radio-toggle">${s.settings.music?'🔊 Música ligada':'🔇 Música desligada'}</button>
     <p class="hint">O rádio toca dentro dos veículos. Tecla H = buzina.</p></div>`;
   }
+  if(phoneApp==='trabalho'){
+    const w=APP.workState();
+    const job=JOBS.find(j=>j.id===w.jobId);
+    const reqTxt={moto:'🏍️ moto',carro:'🚗 carro',caminhao:'🚚 caminhão',viatura:'🚓 viatura',qualquer:'qualquer'} ;
+    const weekSum=(w.history||[]).reduce((a,h)=>a+(h.earned||0),0);
+    const fmtMin=m=>`${Math.floor(m/60)}h${String(Math.round(m%60)).padStart(2,'0')}`;
+    html+=`<div class="ph-card"><h3>🧾 Central de Trabalho</h3>`;
+    if(!job){
+      html+=`<p>Escolha uma vaga para se candidatar:</p>`+JOBS.map(j=>{
+        const lvl=s.jobLevels[j.id]||0;
+        const est=Math.round((j.base+j.perKm*3)*lvlFactor(lvl));
+        return `<div class="ph-item"><div><b>${j.name}</b><small>${j.desc}<br>💰 ~${fmtBRL(est)}/serviço · Nv ${lvl} · exige ${reqTxt[j.req]||j.req}</small></div><button class="btn sm primary" data-act="work-apply" data-arg="${j.id}">Candidatar</button></div>`;
+      }).join('');
+    } else {
+      html+=`<p><b>${job.name}</b> ${w.status==='shift'?'<span class="warn">● em expediente</span>':w.status==='paused'?'<span class="warn">● pausado</span>':'● folga'}</p>
+      <p>⭐ Avaliação: <b>${(w.rating??5).toFixed(1)}</b> · Serviços hoje: <b>${w.gigsDone||0}</b> · Ganho hoje: <b>${fmtBRL(w.earnedToday||0)}</b></p>
+      <div class="bar" style="margin:8px 0"><div style="height:100%;width:${clamp((w.earnedToday||0)/800*100,0,100)}%;background:#ffa726"></div></div>
+      <p class="hint">Meta do dia: ${fmtBRL(800)} · ⏱️ ${fmtMin(w.shiftMin||0)} de expediente</p>`;
+      if(w.status==='idle') html+=`<button class="btn primary block" data-act="work-shift-start">▶ Iniciar expediente</button>`;
+      if(w.status==='shift'){
+        if(APP.quest) html+=`<p>🛵 Serviço em andamento: <b>${APP.quest.title}</b></p>`;
+        else if(w.offer) html+=`<div class="ph-msg" style="border:2px solid #ffa726"><b>📋 Pedido:</b> ${w.offer.km} km · <b>${fmtBRL(w.offer.pay)}</b>${w.offer.deadlineMin?` · prazo ~${w.offer.deadlineMin} min`:''}
+          <div class="row wrap" style="margin-top:8px"><button class="btn sm primary" data-act="work-accept">Aceitar</button><button class="btn sm danger" data-act="work-refuse">Recusar</button></div></div>`;
+        else html+=`<button class="btn primary block" data-act="work-new-offer">📋 Pegar pedido</button>`;
+        html+=`<div class="row wrap"><button class="btn sm" data-act="work-pause">⏸️ Pausar</button><button class="btn sm danger" data-act="work-end">Encerrar expediente</button></div>`;
+      }
+      if(w.status==='paused') html+=`<div class="row wrap"><button class="btn sm primary" data-act="work-resume">▶ Continuar</button><button class="btn sm danger" data-act="work-end">Encerrar</button></div>`;
+      html+=`<button class="btn block danger" data-act="work-quit">Pedir demissão</button>`;
+    }
+    html+=`<hr><b>📊 Extrato</b><p>Hoje: ${fmtBRL(w.earnedToday||0)} · Últimos expedientes: ${fmtBRL(weekSum)}</p>
+      <div class="ph-list">${(w.history||[]).slice(0,5).map(h=>`<div class="ph-item"><div><b>Dia ${h.day}</b><small>${h.gigs} serviços · ${h.mins} min</small></div><b>${fmtBRL(h.earned)}</b></div>`).join('')||'<p class="hint">Nenhum expediente encerrado ainda.</p>'}</div></div>`;
+  }
+  if(phoneApp==='pix'){
+    html+=`<div class="ph-card"><h3>💸 Pix</h3><p>Saldo em conta: <b>${fmtBRL(s.money)}</b></p>
+      <p>Valor:</p><div class="row wrap">${[50,100,500,1000].map(v=>`<button class="btn sm ${APP.pixAmount===v?'primary':''}" data-act="pix-amount" data-arg="${v}">${fmtBRL(v)}</button>`).join('')}</div>
+      <p style="margin-top:10px">Enviar ${fmtBRL(APP.pixAmount||100)} para:</p>
+      <div class="ph-list">${CONTACTS.map(c=>`<div class="ph-item"><div><b>${c.name}</b><small>${c.role}</small></div><button class="btn sm primary" data-act="pix-send" data-arg="${c.name}">Pix</button></div>`).join('')}</div></div>`;
+  }
+  if(phoneApp==='garagem'){
+    const list=APP.ownedEnts||[];
+    html+=`<div class="ph-card"><h3>🚗 Minha garagem</h3>`+(list.length? list.map(e=>`<div class="ph-item"><div><b>${e.spec.name} (${e.plate})</b><small>⛽ ${e.fuel.toFixed(0)}L · 🔧 ${Math.round(e.damage)}% · 🛣️ ${Math.round(e.kmAccum||0).toLocaleString('pt-BR')} km · ${e===APP.playerVehicleEnt?'com você':'a '+Math.round(Math.hypot(e.mesh.position.x-APP.player.pos.x,e.mesh.position.z-APP.player.pos.z))+' m'}</small></div><div class="row wrap">${e===APP.playerVehicleEnt?'':`<button class="btn sm" data-act="vehicle-call" data-arg="${e.id}">📱 Chamar</button><button class="btn sm" data-act="gps-veh" data-arg="${e.id}">GPS</button>`}</div></div>`).join('') : '<p>Nenhum veículo ainda. Compre na concessionária ou pelo app Veículos.</p>')+`</div>`;
+  }
+  if(phoneApp==='veiculos'){
+    html+=`<div class="ph-card"><h3>🏍️ Loja de veículos</h3>`+Object.entries(VEHICLES).filter(([k,v])=>v.price>0).map(([k,v])=>`<div class="ph-item"><div><b>${v.name} — ${fmtBRL(v.price)}</b><small>${v.top} km/h · ${v.seats} lugares · ${v.desc}</small></div><div class="row wrap"><button class="btn sm primary" data-act="buy-vehicle" data-arg="${k}">Comprar</button><button class="btn sm" data-act="testdrive" data-arg="${k}">🧪</button>${v.sketchfab?`<button class="btn sm" data-act="view3d" data-arg="${k}">👀 3D</button>`:''}</div></div>`).join('')+`</div>`;
+  }
+  if(phoneApp==='imobiliaria'){
+    html+=`<div class="ph-card"><h3>🏠 Imobiliária Moto1</h3>`+PROPERTIES.map(p=>{ const own=s.ownedHouses[p.id], rent=s.rentedHouses[p.id];
+      return `<div class="ph-item"><div><b>${p.name}</b><small>${p.kind} · comprar ${fmtBRL(p.price)} · alugar ${fmtBRL(p.rent)}/dia</small></div>${own?`<button class="btn sm" data-act="house-goto" data-arg="${p.id}">🏠 Minha</button>`:rent?`<button class="btn sm" data-act="house-goto" data-arg="${p.id}">🔑 Alugada</button>`:`<button class="btn sm primary" data-act="house-info" data-arg="${p.id}">Ver</button>`}</div>`; }).join('')+`</div>`;
+  }
+  if(phoneApp==='delivery'){
+    html+=`<div class="ph-card"><h3>🛵 Delivery</h3>`+JOBS.filter(j=>j.kind==='delivery').map(j=>`<div class="ph-item"><div><b>${j.name}</b><small>${j.desc} · base ${fmtBRL(j.base)}</small></div><button class="btn sm primary" data-act="job-start" data-arg="${j.id}">Trabalhar</button></div>`).join('')+`<p class="hint">Expediente com metas e gorjetas: app 🧾 Trabalho.</p></div>`;
+  }
+  if(phoneApp==='taxiapp'){
+    html+=`<div class="ph-card"><h3>🚕 Táxi & Apps</h3>`+JOBS.filter(j=>j.kind==='taxi').map(j=>`<div class="ph-item"><div><b>${j.name}</b><small>${j.desc} · base ${fmtBRL(j.base)}</small></div><button class="btn sm primary" data-act="job-start" data-arg="${j.id}">Trabalhar</button></div>`).join('')+`</div>`;
+  }
+  if(phoneApp==='mecanico'){
+    html+=`<div class="ph-card"><h3>🔧 Mecânico 24h</h3>
+      <button class="btn block" data-act="emerg-mechanic">Guincho + reparo do seu veículo (R$ 300)</button>
+      <button class="btn block" data-act="emerg-fuel">Combustível de emergência (R$ 200)</button>
+      <button class="btn block" data-act="job-start" data-arg="mecanico">Trabalhar: reboque de quebrados</button>
+      <button class="btn block" data-act="gps-set" data-arg="oficina1">GPS: Oficina do Zé</button></div>`;
+  }
+  if(phoneApp==='social'){
+    const posts=APP.getSocial?APP.getSocial():[];
+    html+=`<div class="ph-list"><h3 class="ph-h">🌐 MotoSocial</h3>
+      <button class="btn primary block" data-act="social-post">✍️ Postar algo</button>
+      ${posts.map((p,i)=>`<div class="ph-msg"><b>${p.author}</b><p>${p.text}</p><button class="btn sm" data-act="social-like" data-arg="${i}">${p.liked?'❤️':'🤍'} ${p.likes}</button></div>`).join('')}</div>`;
+  }
+  if(phoneApp==='camera'){
+    html+=`<div class="ph-card"><h3>📷 Câmera</h3><p>Abre o <b>modo foto</b> do jogo: orbite, enquadre e salve a imagem (vai para a galeria 📸).</p>
+      <button class="btn primary block" data-act="camera-open">📸 Abrir modo foto</button>
+      <button class="btn block" data-act="phone-open" data-arg="galeria">🖼️ Ver galeria (${(s.photos||[]).length})</button></div>`;
+  }
+  if(phoneApp==='galeria'){
+    const ph=s.photos||[];
+    html+=`<div class="ph-card"><h3>🖼️ Galeria (${ph.length})</h3>`+(ph.length? `<div class="galleryGrid">${ph.map((p,i)=>`<figure><img src="${p.img}" alt="foto do jogo"><figcaption>${p.date}<br><a href="${p.img}" download="moto1-foto-${i}.jpg" style="color:#ffb74d">⬇ baixar</a> · <button class="btn sm danger" data-act="photo-del" data-arg="${i}">excluir</button></figcaption></figure>`).join('')}</div>` : '<p>Nenhuma foto ainda. Use o app Câmera 📷 (modo foto, tecla V) e salve uma!</p>')+`</div>`;
+  }
+  if(phoneApp==='ligacoes'){
+    html+=`<div class="ph-list"><h3 class="ph-h">📞 Ligações recentes</h3>${(s.calls||[]).map(c=>`<div class="ph-item"><div><b>${c.name}</b><small>${c.time} · ${c.dur} de chamada</small></div></div>`).join('')||'<p class="ph-empty">Nenhuma ligação ainda. Ligue para um contato! 📱</p>'}</div>`;
+  }
+  if(phoneApp==='relogio'){
+    const pct=Math.round((s.timeMin%1440)/1440*100);
+    html+=`<div class="ph-card" style="text-align:center"><div style="font-size:44px;font-weight:900">${APP.state.clock()}</div>
+      <p>Dia ${s.day} em Moto City · agora no seu aparelho: ${new Date().toLocaleTimeString('pt-BR')}</p>
+      <div class="bar"><div style="height:100%;width:${pct}%;background:#ffa726"></div></div>
+      <p class="hint">${pct}% do dia passou. Lojas abrem dia e noite; durma para pular o tempo.</p></div>`;
+  }
+  if(phoneApp==='notificacoes'){
+    const msgs=[...s.messages].reverse().slice(0,20);
+    html+=`<div class="ph-list"><h3 class="ph-h">🔔 Notificações</h3>${msgs.map(m=>`<div class="ph-msg"><b>${m.from}</b> <small>${m.time||''}</small><p>${m.text}</p></div>`).join('')||'<p class="ph-empty">Sem notificações.</p>'}</div>`;
+  }
   if(phoneApp==='config'){
     html+=`<div class="ph-card"><h3>⚙️ Configurações</h3>
       <label>Volume <input type="range" min="0" max="100" value="${Math.round((s.settings.volume??0.7)*100)}" data-set="volume"></label>
       <label>Qualidade gráfica <select data-set="quality"><option ${s.settings.quality==='alta'?'selected':''} value="alta">Alta</option><option ${s.settings.quality==='media'?'selected':''} value="media">Média</option><option ${s.settings.quality==='baixa'?'selected':''} value="baixa">Baixa</option></select></label>
       <label>Marchas <select data-set="gearmode"><option ${s.settings.gearMode!=='manual'?'selected':''} value="auto">Automático</option><option ${s.settings.gearMode==='manual'?'selected':''} value="manual">Manual (. e , trocam · X = embreagem)</option></select></label>
       <label>Controle de tração <select data-set="traction"><option ${s.settings.traction!==false?'selected':''} value="true">Ligado</option><option ${s.settings.traction===false?'selected':''} value="false">Desligado</option></select></label>
+      <label>Modo criativo <select data-set="creative"><option ${!s.settings.creative?'selected':''} value="false">Desligado</option><option ${s.settings.creative?'selected':''} value="true">Ligado (veículos grátis na concessionária, sem multas/consumo)</option></select></label>
+      <label>Papel de parede do celular <select data-set="wallpaper"><option ${s.settings.wallpaper==='padrao'?'selected':''} value="padrao">Padrão</option><option ${s.settings.wallpaper==='moto'?'selected':''} value="moto">🏍️ Moto (laranja)</option><option ${s.settings.wallpaper==='policia'?'selected':''} value="policia">🚔 Polícia</option><option ${s.settings.wallpaper==='praia'?'selected':''} value="praia">🏖️ Praia</option><option ${s.settings.wallpaper==='noite'?'selected':''} value="noite">🌙 Noite</option></select></label>
       <label>Clima <select data-set="weather"><option value="auto">Automático</option><option ${s.weather==='sol'?'selected':''} value="sol">Ensolarado</option><option ${s.weather==='nublado'?'selected':''} value="nublado">Nublado</option><option ${s.weather==='chuva'?'selected':''} value="chuva">Chuva</option><option ${s.weather==='tempestade'?'selected':''} value="tempestade">Tempestade</option></select></label>
       <button class="btn primary block" data-act="save-now">💾 Salvar agora</button>
       <button class="btn block" data-act="help-open">🎮 Controles</button>

@@ -11,6 +11,7 @@ page.on('pageerror', e=>errors.push('PAGEERROR: '+(e.stack||e.message).split('\n
 await page.goto('http://127.0.0.1:8765/game.html', {waitUntil:'networkidle0', timeout:60000});
 await new Promise(r=>setTimeout(r,3500));
 await page.click('#btnPlay');
+await page.evaluate(()=>{ const c=document.getElementById('charCreate'); if(c && !c.classList.contains('hidden')){ document.getElementById('charName').value='Teste'; document.getElementById('charStart').click(); } });
 await new Promise(r=>setTimeout(r,800));
 // entra na moto inicial
 await page.evaluate(()=>{ window.APP.player.pos.set(11,0,75); });
@@ -37,17 +38,17 @@ await new Promise(r=>setTimeout(r,1200));
 console.log('QUEST APOS ENTREGA:', await page.evaluate(()=>window.APP.quest? window.APP.quest.step+' '+window.APP.quest.title : 'nenhuma (concluída)'));
 console.log('DINHEIRO:', money0, '->', await page.evaluate(()=>window.APP.state.s.money), '| jobs:', await page.evaluate(()=>window.APP.state.s.stats.jobs));
 // painel do posto: desce, teleporta p/ Posto Central e aperta E
-await page.keyboard.press('KeyE'); // descer (se parado)
-await new Promise(r=>setTimeout(r,400));
+await page.evaluate(()=>{ const A=window.APP; A.touch('interact', true); });
+await new Promise(r=>setTimeout(r,800));
 await page.evaluate(()=>{ window.APP.player.pos.set(-60,0,-128); });
-await new Promise(r=>setTimeout(r,600));
+await new Promise(r=>setTimeout(r,1500));
 console.log('PROMPT POSTO:', await page.evaluate(()=>document.getElementById('prompt')?.textContent));
 await page.keyboard.press('KeyE');
-await new Promise(r=>setTimeout(r,600));
+await new Promise(r=>setTimeout(r,1200));
 console.log('PAINEL:', await page.evaluate(()=>document.getElementById('panelTitle')?.textContent), '| aberto:', await page.evaluate(()=>!document.getElementById('panel').classList.contains('hidden')));
 await page.screenshot({path:process.env.TEMP+'\\moto-posto.png'});
-// salvamento
-const saved = await page.evaluate(()=>{ window.APP.state.save(); return !!localStorage.getItem('projetoMoto1SaveV1'); });
+// salvamento (3 slots: chave do slot atual)
+const saved = await page.evaluate(()=>{ window.APP.state.save(); const k=localStorage.getItem('projetoMoto1Slot')||'slot1'; return !!localStorage.getItem('projetoMoto1Save_'+k) || !!localStorage.getItem('projetoMoto1SaveV1'); });
 console.log('SAVE PERSISTIDO:', saved);
 console.log('ERROS:', errors.length? [...new Set(errors)].slice(0,6).join('\n') : 'nenhum');
 await browser.close();

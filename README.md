@@ -59,9 +59,17 @@ No celular: joystick virtual + botões de ação.
 - **Mundo aberto 1,2 km × 1,2 km** — Centro, Comercial Norte, Residencial Oeste, Favela Alta,
   Condomínio Leste, Industrial Sul, Zona Rural (com lago), Aeroporto Internacional e o anel
   rodoviário com túnel e guard-rails. Ciclo dia/noite e clima dinâmico (sol, nuvem, chuva, tempestade).
-- **12 veículos** (scooter, motos popular/trilha/esportiva/corrida, hatch, sedan, esportivo,
-  caminhonete, caminhão, viatura e ambulância) — cada um com aceleração, velocidade máxima,
-  freio, tanque, consumo, dano, pintura, compra/venda e upgrades.
+- **26 veículos** — motos (scooter, popular, trilha, esportiva, superbike, custom, naked, Harley, clássica),
+  carros (hatch, sedan, SUV, coupé, muscle, esportivo, superesportivo, picape, van, táxi), serviço
+  (caminhão, ônibus, guincho, viatura, ambulância) e extras (bicicleta, jet ski, lancha, helicóptero) —
+  com modelos 3D do **Sketchfab** (CC Attribution, créditos em `assets/sketchfab/CREDITS.json` e no rodapé do
+  site) aplicados ao jogador, ao tráfego e aos estacionados; compra à vista/financiada/usado, test drive,
+  vista 3D, modo criativo e chamar pelo celular.
+- **Expansão completa** (ver `EXPANSION.md`): 3 slots de save + criação de personagem + tutorial; casa
+  detalhada com móveis posicionáveis e higiene; loja de móveis, lava-rápido, academia, cinema, shopping e
+  bombeiros; praia sul e porto leste com água navegável (lancha/jet ski), serra com mirante, pedágios e
+  radares; pistas de arrancada (400 m), motocross e manobras com recordes; negócios próprios com
+  funcionários e lucro diário; desafios diários; oficina com escapamento/suspensão/neon/placa/adesivos.
 - **Trânsito e pedestres com IA** — respeitam semáforos e limites, freiam para pedestres,
   buzinas, acidentes, engarrafamentos e perseguições como eventos dinâmicos.
 - **Polícia** — patrulha reativa: excesso de velocidade, sinal vermelho, colisões, atropelamento
@@ -83,13 +91,14 @@ index.html          Site de download (APK/PWA/zip) + hero animado
 game.html           Jogo (HUD, celular, mapa, menus)
 css/style.css       Interface do jogo
 js/main.js          Núcleo: jogador, física, polícia, missões, economia, eventos
-js/world.js         Mundo 3D: cidade, bairros, rodovias, semáforos, clima
+js/world.js         Mundo 3D: cidade, bairros, rodovias, semáforos, clima, praia/porto/serra/pistas
 js/entities.js      Tráfego, pedestres e física de veículos
-js/models.js        Modelos procedurais de veículos e personagens
+js/models.js        Modelos procedurais de veículos/personagens + GLTF do Sketchfab
 js/ui.js            HUD, celular, mapa/minimapa, painéis de lojas
-js/data.js          Veículos, POIs, empregos, campanha, imóveis, preços
-js/state.js         Estado, economia, progressão e save
+js/data.js          Veículos, POIs, empregos, campanha, imóveis, preços, negócios e desafios
+js/state.js         Estado, economia, progressão e save (3 slots)
 js/audio.js         Áudio procedural (motor, rádio, sirene, chuva)
+assets/sketchfab/   Modelos GLTF (CC Attribution) + CREDITS.json
 vendor/             Three.js e JSZip (locais, sem CDN)
 android-app/        Projeto Android do APK (WebView + servidor local do jogo)
 build-apk.bat       Gera downloads/PROJETO-MOTO-1.apk

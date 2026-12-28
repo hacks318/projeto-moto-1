@@ -1,10 +1,31 @@
 /* PROJETO MOTO 1 — service worker (PWA instalável) */
-const CACHE = 'moto1-v1';
+const CACHE = 'moto1-v3';
 const ASSETS = [
   './', './index.html', './game.html', './manifest.webmanifest', './icons/icon.svg',
   './css/style.css',
   './js/data.js','./js/state.js','./js/audio.js','./js/models.js','./js/world.js','./js/entities.js','./js/ui.js','./js/main.js',
-  './vendor/three.module.js','./vendor/jszip.min.js'
+  './vendor/three.module.js','./vendor/jszip.min.js',
+  './vendor/addons/loaders/GLTFLoader.js','./vendor/addons/utils/BufferGeometryUtils.js',
+  // modelos Sketchfab (veículos, ruas e personagens) — cacheados na 1ª visita
+  './assets/sketchfab/models/moto-38404e/scene.gltf','./assets/sketchfab/models/moto-38404e/scene.bin',
+  './assets/sketchfab/models/moto-995a87/scene.gltf','./assets/sketchfab/models/moto-995a87/scene.bin',
+  './assets/sketchfab/models/moto-a8444c/scene.gltf','./assets/sketchfab/models/moto-a8444c/scene.bin',
+  './assets/sketchfab/models/moto-4fc350/scene.gltf','./assets/sketchfab/models/moto-4fc350/scene.bin',
+  './assets/sketchfab/models/moto-9c486a/scene.gltf','./assets/sketchfab/models/moto-9c486a/scene.bin',
+  './assets/sketchfab/models/moto-b33094/scene.gltf','./assets/sketchfab/models/moto-b33094/scene.bin',
+  './assets/sketchfab/models/moto-3e6f9b/scene.gltf','./assets/sketchfab/models/moto-3e6f9b/scene.bin',
+  './assets/sketchfab/models/moto-a5b06b/scene.gltf','./assets/sketchfab/models/moto-a5b06b/scene.bin',
+  './assets/sketchfab/models/carro-f822f0/scene.gltf','./assets/sketchfab/models/carro-f822f0/scene.bin',
+  './assets/sketchfab/models/carro-28f331/scene.gltf','./assets/sketchfab/models/carro-28f331/scene.bin',
+  './assets/sketchfab/models/carro-898e9b/scene.gltf','./assets/sketchfab/models/carro-898e9b/scene.bin',
+  './assets/sketchfab/models/carro-be624b/scene.gltf','./assets/sketchfab/models/carro-be624b/scene.bin',
+  './assets/sketchfab/models/carro-641efc/scene.gltf','./assets/sketchfab/models/carro-641efc/scene.bin',
+  './assets/sketchfab/models/carro-d8297c/scene.gltf','./assets/sketchfab/models/carro-d8297c/scene.bin',
+  './assets/sketchfab/models/carro-6fb6be/scene.gltf','./assets/sketchfab/models/carro-6fb6be/scene.bin',
+  './assets/sketchfab/models/carro-ff104a/scene.gltf','./assets/sketchfab/models/carro-ff104a/scene.bin',
+  './assets/sketchfab/models/chao-fcab38/scene.gltf','./assets/sketchfab/models/chao-fcab38/scene.bin',
+  './assets/sketchfab/models/personagem-f035ea/scene.gltf','./assets/sketchfab/models/personagem-f035ea/scene.bin',
+  './assets/sketchfab/models/personagem-ef743f/scene.gltf','./assets/sketchfab/models/personagem-ef743f/scene.bin',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

@@ -120,7 +120,7 @@ Write-Host "[3/6] Preparando assets (o jogo dentro do APK)..." -ForegroundColor 
 Remove-Item -Recurse -Force $BuildDir -ErrorAction SilentlyContinue
 $assetsGame = Join-Path $BuildDir "assets\game"
 New-Item -ItemType Directory -Force -Path $assetsGame | Out-Null
-foreach ($d in @("css","js","vendor","icons")) {
+foreach ($d in @("css","js","vendor","icons","assets")) {
   $src = Join-Path $RepoRoot $d
   if (Test-Path $src) { Copy-Item -Recurse -Force $src (Join-Path $assetsGame $d) }
 }
@@ -130,6 +130,8 @@ foreach ($f in @("game.html","index.html","manifest.webmanifest","sw.js")) {
 }
 # remove lixo que nao deve ir pro APK
 Get-ChildItem -Recurse -Force $assetsGame -Include "*.map" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+# os .glb ZIP baixados do Sketchfab nao sao usados em runtime (so os models/*/scene.gltf extraidos)
+Get-ChildItem -Recurse -Force (Join-Path $assetsGame "assets\sketchfab") -Include "*.glb" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 
 Write-Host "[4/6] Compilando recursos e codigo..." -ForegroundColor Cyan
 $resDir = Join-Path $ScriptDir "app\src\main\res"

@@ -1,0 +1,11 @@
+Model Information:
+* title:	Japanese Low-Poly Sports Car
+* source:	https://sketchfab.com/3d-models/japanese-low-poly-sports-car-be624b3cfd5a4132bf0e02c9788d6869
+* author:	egor.zuyev (https://sketchfab.com/egor.zuyev33)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Japanese Low-Poly Sports Car" (https://sketchfab.com/3d-models/japanese-low-poly-sports-car-be624b3cfd5a4132bf0e02c9788d6869) by egor.zuyev (https://sketchfab.com/egor.zuyev33) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
