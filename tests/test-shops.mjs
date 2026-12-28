@@ -27,7 +27,7 @@ await ev(()=>window.APP.onUIAction('bank-loan','1000'));
 await ev(()=>window.APP.onUIAction('bank-payloan'));
 console.log('EMPRESIMO apos quitar:', await ev(()=>({bank:window.APP.state.s.bank,debt:window.APP.state.s.debt||0})));
 // posto: teleporta p/ posto central de moto e abre painel via E
-await ev(()=>{ const A=window.APP; A.playerVehicleEnt.mesh.position.set(-60,0,-128); A.playerVehicleEnt.speed=0; });
+await ev(()=>{ const A=window.APP; A.playerVehicleEnt.mesh.position.set(-60,0,-128); A.playerVehicleEnt.speed=0; A.player.pos.set(-60,0,-128); });
 await new Promise(r=>setTimeout(r,1500));
 console.log('PROMPT POSTO:', await ev(()=>document.getElementById('prompt')?.textContent), '| veiculo:', await ev(()=>window.APP.playerVehicleEnt?.spec.name), '| pos:', await ev(()=>({x:Math.round(window.APP.player.pos.x),z:Math.round(window.APP.player.pos.z)})));
 await page.keyboard.press('KeyE');
@@ -38,7 +38,7 @@ console.log('COMBUSTIVEL:', await ev(()=>window.APP.playerVehicleEnt?window.APP.
 await page.keyboard.press('Escape');
 await new Promise(r=>setTimeout(r,300));
 // oficina: repara (danifica antes) + pintura + upgrade
-await ev(()=>{ const A=window.APP; A.playerVehicleEnt.damage=50; A.playerVehicleEnt.mesh.position.set(132,0,-56); A.playerVehicleEnt.speed=0; });
+await ev(()=>{ const A=window.APP; A.playerVehicleEnt.damage=50; A.playerVehicleEnt.mesh.position.set(132,0,-56); A.playerVehicleEnt.speed=0; A.player.pos.set(132,0,-56); });
 await new Promise(r=>setTimeout(r,500));
 await page.keyboard.press('KeyE');
 await new Promise(r=>setTimeout(r,500));

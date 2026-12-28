@@ -32,14 +32,38 @@ export class AudioEngine{
       this.started=true;
     }catch(e){ console.warn(e); }
   }
-  setEngine(rpm01, on, load=0.5){
+  setEngine(rpm01, on, load=0.5, profile=null){
     if(!this.started) return;
     const t=this.ctx.currentTime;
-    const f = 35 + rpm01*165 + load*15;
+    const p = profile || this.engineProfile || {};
+    const base = p.base ?? 35, range = p.range ?? 165, sub = p.sub ?? 0.5, cutoff = p.cutoff ?? 900, gain = p.gain ?? 0.10;
+    const f = base + rpm01*range + load*(p.load ?? 15);
+    this.engineOsc.type = p.type || 'sawtooth';
     this.engineOsc.frequency.setTargetAtTime(f,t,0.05);
-    this._osc2.frequency.setTargetAtTime(f*0.5,t,0.05);
-    this.engineFilter.frequency.setTargetAtTime(250+rpm01*900,t,0.1);
-    this.engineGain.gain.setTargetAtTime(on? 0.05+rpm01*0.10 : 0, t, 0.08);
+    this._osc2.frequency.setTargetAtTime(f*sub,t,0.05);
+    this.engineFilter.frequency.setTargetAtTime(250+rpm01*cutoff,t,0.1);
+    this.engineGain.gain.setTargetAtTime(on? 0.05+rpm01*gain : 0, t, 0.08);
+  }
+  engineProfileFor(spec, upgrades={}, exhaustLvl=0){
+    const type=spec?.type||'carro';
+    const profiles={
+      moto:{base:55,range:190,sub:0.5,cutoff:1150,gain:0.11,type:'sawtooth'},
+      scooter:{base:48,range:150,sub:0.5,cutoff:950,gain:0.09,type:'square'},
+      carro:{base:38,range:155,sub:0.5,cutoff:850,gain:0.10,type:'sawtooth'},
+      truck:{base:26,range:95,sub:0.42,cutoff:520,gain:0.13,type:'sawtooth'},
+      police:{base:42,range:175,sub:0.5,cutoff:980,gain:0.11,type:'sawtooth'},
+      ambulance:{base:34,range:125,sub:0.46,cutoff:680,gain:0.11,type:'sawtooth'},
+      bike:{base:70,range:80,sub:0.7,cutoff:700,gain:0.025,type:'triangle'},
+      jetski:{base:62,range:210,sub:0.55,cutoff:1250,gain:0.12,type:'sawtooth'},
+      boat:{base:30,range:110,sub:0.44,cutoff:620,gain:0.12,type:'sawtooth'},
+      heli:{base:92,range:55,sub:1.5,cutoff:1600,gain:0.07,type:'triangle'},
+    };
+    const key = spec?.key==='scooter' || spec?.name==='Scooter Urbana' ? 'scooter' : type;
+    const p = {...(profiles[key]||profiles.carro)};
+    p.range *= 1+(upgrades?.motor||0)*0.06+(exhaustLvl||0)*0.10;
+    p.cutoff *= 1+(exhaustLvl||0)*0.18;
+    this.engineProfile=p;
+    return p;
   }
   setSiren(on, vol=0.05){ if(this.started) this.sirenGain.gain.setTargetAtTime(on?vol:0, this.ctx.currentTime, 0.15); }
   setRain(on){ if(this.started) this.rainGain.gain.setTargetAtTime(on?0.05:0, this.ctx.currentTime, 0.4); }

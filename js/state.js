@@ -4,7 +4,7 @@ export const SAVE_KEY = 'projetoMoto1SaveV1';
 export function defaultState(){
   return {
     version:1,
-    money:3000, bank:500,
+    money:3000, bank:500, transactions:[],
     pos:{x:6,z:60}, heading:0, // radianos (sobre a via x=0)
     timeMin:8*60, day:1, weather:'sol',
     health:100, hunger:85, thirst:85, energy:90,
@@ -57,9 +57,10 @@ export class GameState{
   reset(){ localStorage.removeItem(this.key); this.s = defaultState(); }
   get money(){ return this.s.money; }
   total(){ return this.s.money + this.s.bank; }
+  logTx(label, amount, account='Conta'){ this.s.transactions=this.s.transactions||[]; this.s.transactions.unshift({label, amount:Math.round(amount), account, day:this.s.day, time:this.clock()}); this.s.transactions=this.s.transactions.slice(0,80); }
   addMoney(v, app){ this.s.money += v; if(v>0) this.s.stats.earned += v; if(app) app.refreshHUD?.(); }
-  spend(v){ if(this.s.money < v) return false; this.s.money -= v; const s=this.s; s.daily=s.daily||{day:s.day,done:{},progress:{}}; s.daily.progress=s.daily.progress||{}; s.daily.progress.spendToday=(s.daily.progress.spendToday||0)+v; return true; }
-  addBank(v){ this.s.bank += v; }
+  spend(v,label='Compra'){ if(this.s.money < v) return false; this.s.money -= v; this.logTx(label,-v,'Conta'); const s=this.s; s.daily=s.daily||{day:s.day,done:{},progress:{}}; s.daily.progress=s.daily.progress||{}; s.daily.progress.spendToday=(s.daily.progress.spendToday||0)+v; return true; }
+  addBank(v,label){ this.s.bank += v; if(label) this.logTx(label,v,'Poupança'); }
   xpGain(amount, notify){
     this.s.xp += amount;
     const need = this.levelNeed(this.s.level);

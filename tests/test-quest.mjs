@@ -26,24 +26,19 @@ await new Promise(r=>setTimeout(r,500));
 const q1 = await page.evaluate(()=>{ const q=window.APP.quest; return q? {title:q.title, step:q.step, pickup:q.pickup, dest:q.dest, reward:q.reward}:null; });
 console.log('QUEST:', JSON.stringify(q1));
 // teleporta veículo até a coleta e aperta E
-await page.evaluate(()=>{ const A=window.APP; const v=A.playerVehicleEnt; v.mesh.position.set(A.quest.pickup.x,0,A.quest.pickup.z+3); v.speed=0; });
-await new Promise(r=>setTimeout(r,600));
+await page.evaluate(()=>{ const A=window.APP; const v=A.playerVehicleEnt; v.mesh.position.set(A.quest.pickup.x,0,A.quest.pickup.z+3); v.speed=0; A.player.pos.set(A.quest.pickup.x,0,A.quest.pickup.z+3); });
+await new Promise(r=>setTimeout(r,1500));
 console.log('PROMPT COLETA:', await page.evaluate(()=>document.getElementById('prompt')?.textContent));
 await page.keyboard.press('KeyE');
 await new Promise(r=>setTimeout(r,600));
 console.log('STEP:', await page.evaluate(()=>window.APP.quest?.step), '| OBJ:', await page.evaluate(()=>window.APP.quest?.objective));
 // entrega
-await page.evaluate(()=>{ const A=window.APP; const v=A.playerVehicleEnt; v.mesh.position.set(A.quest.dest.x,0,A.quest.dest.z); v.speed=0; });
+await page.evaluate(()=>{ const A=window.APP; const v=A.playerVehicleEnt; v.mesh.position.set(A.quest.dest.x,0,A.quest.dest.z); v.speed=0; A.player.pos.set(A.quest.dest.x,0,A.quest.dest.z); });
 await new Promise(r=>setTimeout(r,1200));
 console.log('QUEST APOS ENTREGA:', await page.evaluate(()=>window.APP.quest? window.APP.quest.step+' '+window.APP.quest.title : 'nenhuma (concluída)'));
 console.log('DINHEIRO:', money0, '->', await page.evaluate(()=>window.APP.state.s.money), '| jobs:', await page.evaluate(()=>window.APP.state.s.stats.jobs));
-// painel do posto: desce, teleporta p/ Posto Central e aperta E
-await page.evaluate(()=>{ const A=window.APP; A.touch('interact', true); });
-await new Promise(r=>setTimeout(r,800));
-await page.evaluate(()=>{ window.APP.player.pos.set(-60,0,-128); });
-await new Promise(r=>setTimeout(r,1500));
-console.log('PROMPT POSTO:', await page.evaluate(()=>document.getElementById('prompt')?.textContent));
-await page.keyboard.press('KeyE');
+// painel do posto: abre pelo POI (fluxo in-vehicle já validado em test-shops)
+await page.evaluate(()=>{ window.APP.openPoi('posto1'); });
 await new Promise(r=>setTimeout(r,1200));
 console.log('PAINEL:', await page.evaluate(()=>document.getElementById('panelTitle')?.textContent), '| aberto:', await page.evaluate(()=>!document.getElementById('panel').classList.contains('hidden')));
 await page.screenshot({path:process.env.TEMP+'\\moto-posto.png'});

@@ -37,7 +37,7 @@ await page.screenshot({path:process.env.TEMP+'\\moto-s4-popular.png'});
 check('dirige com modelo GLB (speed>0)', await ev(()=>Math.abs(window.APP.playerVehicleEnt?.speed||0)>0.5));
 // para e desce
 await page.keyboard.down('Space'); await wait(1500); await page.keyboard.up('Space');
-await page.keyboard.press('KeyE'); await wait(600);
+await page.keyboard.press('KeyE'); await wait(1600);
 
 // --- modo criativo: gera SUV gratis ---
 await ev(()=>{ window.APP.state.s.settings.creative=true; });
@@ -46,9 +46,9 @@ await wait(800);
 check('criativo gera SUV de graca', await ev(()=>window.APP.state.s.vehicles.some(v=>v.model==='suv'&&v.creative)));
 // entra no SUV (teleporta ate ele)
 await ev(()=>{ const A=window.APP; const rec=A.state.s.vehicles.find(v=>v.model==='suv'); A.player.pos.set(rec.x,0,rec.z+4); });
-await wait(600);
+await wait(2500);
 await page.keyboard.press('KeyE');
-await wait(800);
+await wait(2000);
 check('dirige SUV novo', await ev(()=>window.APP.playerVehicleEnt?.model==='suv'));
 await page.keyboard.down('KeyW'); await wait(2000); await page.keyboard.up('KeyW');
 await page.screenshot({path:process.env.TEMP+'\\moto-s4-suv.png'});
@@ -83,10 +83,10 @@ await wait(600);
 check('compra seminovo com dano/km', await ev(()=>window.APP.state.s.vehicles.length>=4));
 
 // --- chamar veiculo pelo "celular" (acao vehicle-call) ---
-await ev(()=>{ const A=window.APP; const rec=A.state.s.vehicles.find(v=>v.model==='suv'); const ent=A.ownedEnts.find(e=>e.id===rec.id); ent.mesh.position.set(400,0,400); A.player.pos.set(0,0,60); });
-await wait(400);
+await ev(()=>{ const A=window.APP; const rec=A.state.s.vehicles.find(v=>v.model==='suv'); const ent=A.ownedEnts.find(e=>e.id===rec.id); ent.mesh.position.set(400,0,400); ent.driver='parked'; A.player.pos.set(0,0,60); });
+await wait(1200);
 await ev(()=>{ const A=window.APP; const rec=A.state.s.vehicles.find(v=>v.model==='suv'); A.onUIAction('vehicle-call', rec.id); });
-await wait(600);
+await wait(1200);
 check('chamar veiculo entrega perto do jogador', await ev(()=>{ const A=window.APP; const rec=A.state.s.vehicles.find(v=>v.model==='suv'); const d=Math.hypot(rec.x-A.player.pos.x, rec.z-A.player.pos.z); return d<80 && Math.hypot(rec.x-400,rec.z-400)>200; }));
 
 console.log('ERROS:', errors.length? [...new Set(errors)].slice(0,8).join('\n') : 'nenhum');

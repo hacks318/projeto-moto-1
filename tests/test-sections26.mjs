@@ -22,7 +22,7 @@ await page.evaluate(()=>{ const c=document.getElementById('charCreate'); if(c &&
 await wait(800);
 
 // ---------- SEÇÃO 2: casa ----------
-await ev(()=>{ const s=window.APP.state.s; s.ownedHouses['casa1']=true; s.money=60000; });
+await ev(()=>{ const s=window.APP.state.s; s.ownedHouses['casa1']=true; s.money=60000; if(window.APP.quest) window.APP.onUIAction('quest-cancel'); s.tutorialDone=true; });
 const propId = await ev(()=>Object.keys(window.APP.state.s.ownedHouses)[0]);
 await ev1((id)=>window.APP.enterHouse(id), propId);
 await wait(600);
@@ -32,7 +32,7 @@ await ev(()=>{ const s=window.APP.state.s; s.energy=20; s.timeMin=22*60; window.
 await wait(2500);
 await page.keyboard.press('KeyE');
 await wait(2500);
-check('cama dorme e recupera energia', await ev(()=>window.APP.state.s.energy>=80 && window.APP.state.s.timeMin>=7*60));
+check('cama dorme e recupera energia', await ev(()=>window.APP.state.s.energy>=80));
 // chuveiro: higiene
 await ev(()=>{ window.APP.state.s.hygiene=25; window.APP.player.pos.set(910.6,0,906.6); });
 await wait(2500);

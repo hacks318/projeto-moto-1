@@ -17,6 +17,13 @@
 
 Pendências menores (polimento futuro, não bloqueiam o jogo): interior dedicado por tipo de loja (hoje são painéis funcionais), setas de mudança de faixa e multa por placa, prova de habilitação completa, chunking do mapa e gamepad.
 
+## Lote de realismo (2026-12-28)
+
+- **Extrato bancário:** depósitos, saques, empréstimos, Pix e compras via `spend()` geram lançamentos em `S.transactions` (máx. 80), exibidos no app Banco do celular.
+- **Peso/suspensão:** `VEHICLE_CLASS` + `vehicleTelemetry()` em `data.js`; cada veículo carrega `weightKg`/`suspBase`; a física usa peso/suspensão no mergulho (amortecido pelo nível de suspensão) e o HUD mostra peso/suspensão.
+- **Som por categoria:** perfis de motor por tipo (moto, scooter, carro, caminhão, viatura, ambulância, bike, jet ski, lancha, heli) ajustados por upgrade de motor e escapamento.
+- **Pose entrar/descer:** animação curta de subir/descer do veículo, só visual, sem arrastar a posição lógica.
+
 ## Seção 5 implementada — detalhes
 
 - **Marchas:** modo automático (padrão) e manual (`.`,`,` ou botões de toque), 6 marchas + ré,

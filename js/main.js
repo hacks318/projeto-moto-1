@@ -357,6 +357,27 @@ function scareNearbyPeds(r=15){ peds.scare(player.pos,r); }
 
 // ---------- entrar / sair de veículo ----------
 let insideHouse=null;
+let playerPose=null; // animação curta de subir/descer do veículo
+function updatePlayerPose(dt){
+  if(!playerPose) return;
+  playerPose.t += dt;
+  const k = clamp(playerPose.t/playerPose.dur,0,1);
+  const ease = 1-Math.pow(1-k,3);
+  // entrada mira o veículo atual; saída mira a posição lógica já definida ao descer,
+  // nunca volta para o veículo anterior
+  const target = playerPose.mode==='enter' && playerEnt
+    ? new THREE.Vector3(playerEnt.mesh.position.x, playerEnt.mesh.position.y+(playerEnt.spec.type==='moto'?0.45:0.55), playerEnt.mesh.position.z)
+    : new THREE.Vector3(player.pos.x, 0, player.pos.z);
+  playerMesh.position.lerpVectors(playerPose.from, target, ease);
+  playerMesh.position.y += Math.sin(k*Math.PI)*0.35;
+  // a pose é só visual: no destino, sincroniza mesh e posição lógica
+  if(k>=1){
+    playerMesh.position.copy(target);
+    if(playerPose.mode==='exit' && !playerEnt){ player.pos.x=target.x; player.pos.z=target.z; }
+    if(playerPose.mode==='enter' && playerEnt){ player.pos.set(playerEnt.mesh.position.x,0,playerEnt.mesh.position.z); }
+    playerPose=null;
+  }
+}
 function enterVehicle(e){
   const wasTraffic = e.driver==='traffic';
   const isPolice = e.spec.police;
@@ -378,11 +399,13 @@ function enterVehicle(e){
   e.driver='player';
   { const f=forwardOf(e.heading); e.vel={x:f.x*(e.speed||0), z:f.z*(e.speed||0)}; }
   playerEnt=e; player.inVehicle=true;
+  playerPose = {t:0, dur:0.45, from:new THREE.Vector3(player.pos.x,0,player.pos.z), mode:'enter'};
   if(e.fuel<=0) notify('⛽ Sem combustível! Chame o guincho pelo celular (Emergência) ou empurre até um posto.','bad');
   UI.updateHUD();
 }
 function exitVehicle(){
   if(!playerEnt) return;
+  playerPose=null; // cancela pose de entrada antiga antes de iniciar a de saída
   const e=playerEnt;
   const f=forwardOf(e.heading);
   player.pos.set(e.mesh.position.x+f.x*2.6*Math.cos(e.heading)-f.z*2.2,0,e.mesh.position.z+f.z*2.6*Math.cos(e.heading)*-1+f.x*2.2);
@@ -392,6 +415,7 @@ function exitVehicle(){
   e.fallen=0; e.wheelie=0; e.stoppie=0; e.mesh.rotation.z=0; e.mesh.rotation.x=0; wasFallen=false;
   if(e.vel) e.vel={x:0,z:0};
   if(e.owned && e.driverMesh) e.driverMesh.visible=false;
+  playerPose = {t:0, dur:0.35, from:new THREE.Vector3(e.mesh.position.x,e.mesh.position.y+0.5,e.mesh.position.z), mode:'exit', ent:e};
   playerEnt=null; player.inVehicle=false;
   audio.setEngine(0,false);
   UI.updateHUD();
@@ -730,7 +754,7 @@ function updatePrompt(){
   if(qi){ UI.setPrompt(`<b>E</b> ${qi.label}`); currentInteract=qi; return; }
   if(playerEnt){
     // de dentro do veículo dá para usar posto/oficina/concessionária/garagem/banco/delegacia
-    const pn2=poiNear(player.pos,17);
+    const pn2=poiNear(playerEnt?playerEnt.mesh.position:player.pos,17);
     if(pn2 && ['posto','oficina','lava','motos','garagem','delegacia','banco'].includes(pn2.poi.kind)){
       UI.setPrompt(`<b>E</b> ${pn2.poi.name} — ${pn2.poi.desc}`);
       currentInteract={fn:()=>openPoi(pn2.poi)};
@@ -1643,7 +1667,7 @@ function startRaceFromUI(){
 function questInteract(){
   if(!quest) return null;
   const q=quest;
-  const near=(p,r)=>p&&Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<r;
+  const near=(p,r)=>{ if(!p) return false; const d1=Math.hypot(p.x-player.pos.x,p.z-player.pos.z); if(d1<r) return true; const vp=playerEnt?.mesh.position; return !!vp && Math.hypot(p.x-vp.x,p.z-vp.z)<r; };
   if(q.type==='delivery'&&q.step==='pickup'&&near(q.pickup,11)){
     if(q.req!=='qualquer'&&playerEnt&&!vehicleTypeOk(q.req)) return {label:`Você precisa de ${reqHint(q.req)} para esta carga`,fn:null};
     if(!playerEnt) return {label:'Traga um veículo para carregar',fn:null};
@@ -1756,7 +1780,7 @@ function updateQuest(dt){
   if(q.timer!==undefined&&q.timer!==null&&q.step!=='pickup'){
     q.timer-=dt;
   }
-  const near=(p,r)=>p&&Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<r;
+  const near=(p,r)=>{ if(!p) return false; if(Math.hypot(p.x-player.pos.x,p.z-player.pos.z)<r) return true; const vp=playerEnt?.mesh.position; return !!vp && Math.hypot(p.x-vp.x,p.z-vp.z)<r; };
   if(q.type==='tutorial'){
     if(q.step==='walk' && !playerEnt && q.marker && near(q.marker,5)){
       q.step='enter'; q.marker=null;
@@ -2032,10 +2056,10 @@ function handleAction(act,arg,el){
   switch(act){
     case 'phone-home': UI.renderPhone('home'); break;
     case 'dialog-close': UI.hideDialog(); break;
-    case 'bank-deposit': { const v=parseInt(a); if(S.money>=v){ S.money-=v; S.bank+=v; notify(`🏦 Depositado ${fmtBRL(v)}`,'money'); audio.cash(); } else notify('💸 Saldo insuficiente na conta.','bad'); state.save(); break; }
-    case 'bank-withdraw': { const v=parseInt(a); if(S.bank>=v){ S.bank-=v; S.money+=v; notify(`💵 Sacado ${fmtBRL(v)}`,'money'); audio.cash(); } else notify('💸 Saldo insuficiente na poupança.','bad'); state.save(); break; }
-    case 'bank-loan': { const v=parseInt(a); S.bank+=v; S.debt=(S.debt||0)+v; notify(`🏦 Empréstimo de ${fmtBRL(v)} creditado na poupança. Juros de 8%/dia — pague logo!`,'money'); audio.cash(); state.save(); break; }
-    case 'bank-payloan': { const d=S.debt||0; const pay=Math.min(d,S.bank); if(pay>0){ S.bank-=pay; S.debt-=pay; notify(`✅ Empréstimo quitado: ${fmtBRL(pay)}`,'money'); } else if(S.money>0){ const p2=Math.min(d,S.money); S.money-=p2; S.debt-=p2; notify(`✅ Empréstimo quitado: ${fmtBRL(p2)}`,'money'); } else notify('💸 Sem saldo para pagar o empréstimo.','bad'); state.save(); break; }
+    case 'bank-deposit': { const v=parseInt(a); if(S.money>=v){ S.money-=v; S.bank+=v; state.logTx('Depósito na poupança',v,'Poupança'); notify(`🏦 Depositado ${fmtBRL(v)}`,'money'); audio.cash(); } else notify('💸 Saldo insuficiente na conta.','bad'); state.save(); break; }
+    case 'bank-withdraw': { const v=parseInt(a); if(S.bank>=v){ S.bank-=v; S.money+=v; state.logTx('Saque da poupança',v,'Conta'); notify(`💵 Sacado ${fmtBRL(v)}`,'money'); audio.cash(); } else notify('💸 Saldo insuficiente na poupança.','bad'); state.save(); break; }
+    case 'bank-loan': { const v=parseInt(a); S.bank+=v; S.debt=(S.debt||0)+v; state.logTx('Empréstimo recebido',v,'Poupança'); notify(`🏦 Empréstimo de ${fmtBRL(v)} creditado na poupança. Juros de 8%/dia — pague logo!`,'money'); audio.cash(); state.save(); break; }
+    case 'bank-payloan': { const d=S.debt||0; const pay=Math.min(d,S.bank); if(pay>0){ S.bank-=pay; S.debt-=pay; state.logTx('Pagamento de empréstimo',-pay,'Poupança'); notify(`✅ Empréstimo quitado: ${fmtBRL(pay)}`,'money'); } else if(S.money>0){ const p2=Math.min(d,S.money); S.money-=p2; S.debt-=p2; state.logTx('Pagamento de empréstimo',-p2,'Conta'); notify(`✅ Empréstimo quitado: ${fmtBRL(p2)}`,'money'); } else notify('💸 Sem saldo para pagar o empréstimo.','bad'); state.save(); break; }
     case 'contact-call': {
       const responses={'Tio Beto':'“Fala, sobrinho! Traz a moto pra oficina quando bater. E ó: não cai na mão da PM de bobeira.”','Dona Marta':'“Olá! Pizza saindo do forno, entregador. Bora trampar!”','Sargento Rocha':'“190 na escuta. Ocorrência no anel rodoviário norte precisando de apoio civil...”','Lúcia':'“Oi! A Vila Alta agradece quem ajuda por aqui.”','Gerente Truckplan':'“Carga tá no pátio. Caminhão bom, estrada boa, pagamento ótimo.”','SAMU':'“SAMU 192. Descreva o local — a ambulância está a caminho da sua ocorrência.”','Seu Jorge':'“Alô! O táxi tá chamando, hein.”'};
       S.calls=S.calls||[]; S.calls.unshift({name:a, time:`Dia ${S.day} ${state.clock()}`, dur:pick(['12s','24s','37s','48s','1m05s'])});
@@ -2344,8 +2368,8 @@ function handleAction(act,arg,el){
     case 'pix-amount': pixAmount=parseInt(a)||100; notify(`💸 Pix: valor ${fmtBRL(pixAmount)} selecionado.`); break;
     case 'pix-send': {
       const v=pixAmount||100;
-      if(S.money>=v) S.money-=v;
-      else if(S.money+S.bank>=v){ S.bank-=(v-S.money); S.money=0; }
+      if(S.money>=v){ S.money-=v; state.logTx(`Pix enviado para ${a}`,-v,'Conta'); }
+      else if(S.money+S.bank>=v){ const fromBank=v-S.money; S.bank-=fromBank; S.money=0; state.logTx(`Pix enviado para ${a}`,-v,'Conta/Poupança'); }
       else { notify('💸 Saldo insuficiente para o Pix.','bad'); break; }
       S.messages.unshift({from:a, text:`💸 Você enviou ${fmtBRL(v)} via Pix. Obrigado!`, time:state.clock()});
       S.messages.unshift({from:'Banco Moto1', text:`Pix de ${fmtBRL(v)} enviado para ${a}.`, time:state.clock()});
@@ -2646,7 +2670,8 @@ function updatePlayer(dt){
       if(playerMesh.userData.helmet) playerMesh.userData.helmet.visible=true;
     } else {
       const seatY=e.spec.type==='moto'?0.45:0.55;
-      playerMesh.position.set(e.mesh.position.x,e.mesh.position.y+seatY,e.mesh.position.z);
+      if(!playerPose) playerMesh.position.set(e.mesh.position.x,e.mesh.position.y+seatY,e.mesh.position.z);
+      else { updatePlayerPose(dt); }
       playerMesh.rotation.y=e.heading;
       playerMesh.rotation.x=e.mesh.rotation.x*0.85; // piloto acompanha empinada/stoppie
       playerMesh.rotation.z=e.mesh.rotation.z*0.7;
@@ -2685,6 +2710,7 @@ function updatePlayer(dt){
       player.walkPhase+=dt*onFootSpeed*1.6;
       S.stats.kmDriven+=onFootSpeed*dt/1000;
     }
+    if(playerPose) updatePlayerPose(dt);
     playerMesh.rotation.y=player.heading;
     animatePerson(playerMesh,player.walkPhase,clamp(onFootSpeed/4,0,1.3));
     player.speedKmh=onFootSpeed*3.6;
@@ -2778,7 +2804,8 @@ function updateAudio(dt){
   if(playerEnt&&playing){
     const top=playerEnt.spec.top/3.6;
     const rpm=clamp(playerEnt.rpm||0.25,0,1.05);
-    audio.setEngine(rpm,true,Math.abs(playerEnt.speed)>1?1:0.5);
+    const profile=audio.engineProfileFor(playerEnt.spec, playerEnt.upgrades, playerEnt.exhaustLvl||0);
+    audio.setEngine(rpm,true,Math.abs(playerEnt.speed)>1?1:0.5,profile);
   } else audio.setEngine(0,false);
   const nearCop=S.wanted>0&&policeEnts.some(p=>Math.hypot(p.mesh.position.x-player.pos.x,p.mesh.position.z-player.pos.z)<220);
   audio.setSiren(nearCop, nearCop?0.045:0);

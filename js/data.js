@@ -8,8 +8,8 @@ export const SPEED_LIMIT_CITY = 60;  // km/h
 export const SPEED_LIMIT_HWY = 110;
 
 export const VEHICLES = {
-  scooter:      {name:'Scooter Urbana',      type:'moto',  price:12000, top:95,  accel:7,  brake:9,  grip:3.2, tank:12,  cons:0.55, color:0xe8e8e8, len:2.1, wid:0.9, seats:2, desc:'Econômica, perfeita para entregas.'},
-  moto_popular: {name:'Moto Popular 150',    type:'moto',  price:16500, top:125, accel:9,  brake:10, grip:3.0, tank:14,  cons:0.7,  color:0xd23b2e, len:2.2, wid:0.9, seats:2, desc:'A queridinha da cidade. Ágil e barata de manter.'},
+  scooter:      {name:'Scooter Urbana',      type:'moto',  price:12000, top:95,  accel:7,  brake:9,  grip:3.2, tank:12,  cons:0.55, weight:115, susp:0.45, color:0xe8e8e8, len:2.1, wid:0.9, seats:2, desc:'Econômica, perfeita para entregas.'},
+  moto_popular: {name:'Moto Popular 150',    type:'moto',  price:16500, top:125, accel:9,  brake:10, grip:3.0, tank:14,  cons:0.7,  weight:145, susp:0.55, color:0xd23b2e, len:2.2, wid:0.9, seats:2, desc:'A queridinha da cidade. Ágil e barata de manter.'},
   moto_trilha:  {name:'Moto de Trilha XR',   type:'moto',  price:28900, top:135, accel:11, brake:9,  grip:2.6, tank:16,  cons:0.9,  color:0x2e7d32, len:2.3, wid:1.0, seats:1, desc:'Encara terra, lama e rua esburacada.'},
   moto_esportiva:{name:'Esportiva RR 600',   type:'moto',  price:55900, top:238, accel:16, brake:14, grip:3.8, tank:17,  cons:1.4,  color:0x1565c0, len:2.2, wid:0.9, seats:2, desc:'Velocidade de arrancada de tirar o fôlego.'},
   moto_corrida: {name:'Superbike GP-R',      type:'moto',  price:98000, top:299, accel:20, brake:16, grip:4.2, tank:18,  cons:1.9,  color:0xffc107, len:2.2, wid:0.9, seats:1, desc:'Máquina de pista. Respeite os limites... ou não.', sketchfab:{uid:'38404e2077ca4b209cd2f1db30541b94', author:'animanyarty', title:'Motorcycle'}},
@@ -17,23 +17,23 @@ export const VEHICLES = {
   moto_naked:   {name:'Naked Street 750',    type:'moto',  price:34900, top:212, accel:14, brake:13, grip:3.4, tank:14,  cons:1.0,  color:0x00838f, len:2.2, wid:0.9, seats:2, desc:'Sem carenagem, torque bruto e posição de pilotagem urbana.'},
   moto_harley:  {name:'Harley Custom 1200',  type:'moto',  price:48900, top:190, accel:12, brake:10, grip:2.8, tank:15,  cons:1.2,  color:0x212121, len:2.5, wid:1.0, seats:2, desc:'Customona pesada, ronco de trovão e presença de respeito.', sketchfab:{uid:'3e6f9b9cbaec41dfa411696177759431', author:'Sprintpt', title:'Harley styled motorcycle - Minecraft'}},
   moto_classica:{name:'Clássica Urbana 300', type:'moto',  price:21900, top:148, accel:10, brake:10, grip:3.1, tank:13,  cons:0.8,  color:0xb71c1c, len:2.2, wid:0.9, seats:2, desc:'Estilo retrô elegante, econômica e ágil no trânsito.', sketchfab:{uid:'a5b06bf365a143da8c6baa37436fca7c', author:'mafyoc', title:'Low Poly Motorcycle'}},
-  carro_popular:{name:'Hatch Popular 1.0',   type:'carro', price:44900, top:168, accel:9,  brake:11, grip:2.8, tank:48,  cons:1.1,  color:0xbdbdbd, len:4.2, wid:1.8, seats:5, desc:'Espaçoso, econômico, ideal para a família.'},
+  carro_popular:{name:'Hatch Popular 1.0',   type:'carro', price:44900, top:168, accel:9,  brake:11, grip:2.8, tank:48,  cons:1.1,  weight:1050, susp:0.65, color:0xbdbdbd, len:4.2, wid:1.8, seats:5, desc:'Espaçoso, econômico, ideal para a família.'},
   carro_sedan:  {name:'Sedan Executivo',     type:'carro', price:78900, top:205, accel:12, brake:12, grip:3.0, tank:55,  cons:1.4,  color:0x37474f, len:4.7, wid:1.9, seats:5, desc:'Conforto para motorista de aplicativo VIP.'},
   carro_esporte:{name:'Esportivo GT-R Turbo',type:'carro',price:189000,top:290, accel:18, brake:15, grip:3.6, tank:62,  cons:2.2,  color:0xc62828, len:4.5, wid:2.0, seats:2, desc:'Coração de corrida, alma de superesportivo.', sketchfab:{uid:'898e9be8c8964f6298188a2901216e80', author:'sheldonj99', title:'Mazda RX7 Stylised'}},
-  superesportivo:{name:'Hyper Venom X',      type:'carro', price:395000,top:342, accel:24, brake:17, grip:4.0, tank:70,  cons:2.8,  color:0xff6d00, len:4.6, wid:2.05,seats:2, desc:'O carro mais rápido da concessionária. 0 em piscar de olhos.', sketchfab:{uid:'898e9be8c8964f6298188a2901216e80', author:'sheldonj99', title:'Mazda RX7 Stylised'}},
+  superesportivo:{name:'Hyper Venom X',      type:'carro', price:395000,top:342, accel:24, brake:17, grip:4.0, tank:70,  cons:2.8,  weight:1280, susp:1.25, color:0xff6d00, len:4.6, wid:2.05,seats:2, desc:'O carro mais rápido da concessionária. 0 em piscar de olhos.', sketchfab:{uid:'898e9be8c8964f6298188a2901216e80', author:'sheldonj99', title:'Mazda RX7 Stylised'}},
   suv:          {name:'SUV Família 4x4',     type:'carro', price:139000,top:198, accel:11, brake:12, grip:2.7, tank:65,  cons:1.9,  color:0x455a64, len:4.8, wid:2.0, seats:7, desc:'Alto, espaçoso e pronto para serra, praia e estrada de terra.'},
   carro_coupe:  {name:'Coupé Esporte V6',    type:'carro', price:145000,top:262, accel:16, brake:14, grip:3.4, tank:60,  cons:2.0,  color:0x1565c0, len:4.6, wid:1.95,seats:4, desc:'Esportivo de verdade: tração, ronco e curva no limite.', sketchfab:{uid:'6fb6beda7b594707867c924a0e46ad53', author:'samcurtiswright', title:'Sports Car'}},
   carro_muscle: {name:'Muscle Car Clássico', type:'carro', price:118000,top:235, accel:15, brake:12, grip:2.9, tank:68,  cons:2.4,  color:0xef6c00, len:4.9, wid:2.0, seats:4, desc:'V8 aspirado, traseira que escorrega e sorriso garantido.', sketchfab:{uid:'ff104a4941d040c8be4af607ad6444fe', author:'FredDrabble', title:'Mini Muscle Car'}},
   van:          {name:'Van Utilitária',      type:'carro', price:72500, top:165, accel:9,  brake:11, grip:2.5, tank:60,  cons:1.7,  color:0xeceff1, len:4.9, wid:2.0, seats:3, desc:'Carga, mudança e feira. Baú gigante sobre rodas.'},
   taxi:         {name:'Táxi Amarelo',        type:'carro', price:68500, top:185, accel:10, brake:11, grip:2.9, tank:50,  cons:1.3,  color:0xffc107, len:4.6, wid:1.9, seats:5, desc:'O clássico amarelo com letreiro no teto.'},
-  onibus:       {name:'Ônibus Urbano',       type:'truck', price:165000,top:122, accel:6,  brake:9,  grip:2.0, tank:160, cons:3.4,  color:0x2e7d32, len:9.5, wid:2.5, seats:42,desc:'Transporte público: cabe a cidade inteira (quase).'},
+  onibus:       {name:'Ônibus Urbano',       type:'truck', price:165000,top:122, accel:6,  brake:9,  grip:2.0, tank:160, cons:3.4,  weight:8200, susp:0.35, color:0x2e7d32, len:9.5, wid:2.5, seats:42,desc:'Transporte público: cabe a cidade inteira (quase).'},
   guincho:      {name:'Caminhão Guincho',    type:'truck', price:148000,top:150, accel:8,  brake:10, grip:2.1, tank:110, cons:2.8,  color:0xef6c00, len:6.8, wid:2.3, seats:2, desc:'Prataforma e guindaste para rebocar os quebrados.'},
   bicicleta:    {name:'Bicicleta Aro 29',    type:'bike',  price:1800,  top:32,  accel:2.2,brake:6,  grip:3.4, tank:0,   cons:0,    color:0x26a69a, len:1.7, wid:0.6, seats:1, desc:'Sem combustível, sem barulho: só pedalada. Boa para o centro.', noFuel:true},
   jetski:       {name:'Jet Ski Wave',        type:'jetski',price:42000, top:95,  accel:10, brake:7,  grip:2.2, tank:18,  cons:1.6,  color:0x00acc1, len:2.8, wid:1.2, seats:2, desc:'Anfíbio: anda (devagar) na terra e voa sobre a água.', amphibious:true},
   barco:        {name:'Lancha Bayliner',     type:'boat',  price:98000, top:72,  accel:6,  brake:4,  grip:1.2, tank:80,  cons:2.4,  color:0xffffff, len:7.0, wid:2.4, seats:6, desc:'Só navega na água — praia sul e porto leste.', waterOnly:true},
   helicoptero:  {name:'Helicóptero Águia',   type:'heli',  price:850000,top:230, accel:9,  brake:8,  grip:3.0, tank:300, cons:6.0,  color:0x1565c0, len:7.5, wid:2.2, seats:5, desc:'Voa sobre a cidade: Espaço sobe, Shift desce, WASD voa. Opcional de polícia para a PM.'},
   caminhonete:  {name:'Caminhonete 4x4',     type:'carro', price:119000,top:195, accel:11, brake:11, grip:2.6, tank:75,  cons:2.0,  color:0xef6c00, len:5.1, wid:2.0, seats:5, desc:'Força para carga, sítio e estrada de terra.'},
-  caminhao:     {name:'Caminhão Truckplan',  type:'truck', price:189000,top:145, accel:7,  brake:10, grip:2.0, tank:180, cons:4.2,  color:0xffffff, len:8.5, wid:2.5, seats:2, desc:'O gigante das rodovias. Essencial para cargas.'},
+  caminhao:     {name:'Caminhão Truckplan',  type:'truck', price:189000,top:145, accel:7,  brake:10, grip:2.0, tank:180, cons:4.2,  weight:7200, susp:0.3, color:0xffffff, len:8.5, wid:2.5, seats:2, desc:'O gigante das rodovias. Essencial para cargas.'},
   viatura:      {name:'Viatura Policial',    type:'police',price:0,     top:225, accel:14, brake:13, grip:3.2, tank:60,  cons:1.8,  color:0xffffff, len:4.6, wid:1.9, seats:5, desc:'Viatura da PM.', police:true},
   ambulancia:   {name:'Ambulância SAMU',     type:'ambulance',price:0,  top:175, accel:10, brake:11, grip:2.6, tank:60, cons:1.8,  color:0xffffff, len:5.2, wid:2.0, seats:3, desc:'Resgate e atendimento de emergência.'},
 };
@@ -46,6 +46,23 @@ export const WATER_ZONES = [
   {x1:745,x2:900,z1:-760,z2:760},   // mar do porto leste
 ];
 export const TRAFFIC_COLORS = [0xc62828,0x1565c0,0xeeeeee,0x212121,0x757575,0x2e7d32,0xef6c00,0x6a1b9a,0xffc107,0x00838f,0xad1457,0x455a64];
+
+// Telemetria/peso/suspensão por categoria (defaults para modelos sem campos próprios)
+export const VEHICLE_CLASS = {
+  moto:      {weight:170,  susp:0.6,  label:'Moto'},
+  carro:     {weight:1250, susp:0.8,  label:'Carro'},
+  truck:     {weight:6400, susp:0.35, label:'Caminhão/Ônibus'},
+  police:    {weight:1500, susp:1.0,  label:'Viatura'},
+  ambulance: {weight:2600, susp:0.55, label:'Ambulância'},
+  bike:      {weight:14,   susp:0.15, label:'Bicicleta'},
+  jetski:    {weight:320,  susp:0.25, label:'Jet ski'},
+  boat:      {weight:1800, susp:0.2,  label:'Lancha'},
+  heli:      {weight:1100, susp:0.4,  label:'Helicóptero'},
+};
+export function vehicleTelemetry(spec){
+  const c = VEHICLE_CLASS[spec.type] || VEHICLE_CLASS.carro;
+  return { weight: spec.weight ?? c.weight, susp: spec.susp ?? c.susp, label: c.label };
+}
 
 // Pistas esportivas (seção 3/11): arrancada 400 m, motocross e praça de manobras
 export const DRAG_START = {x:120,z:-548}, DRAG_END = {x:120,z:-148};

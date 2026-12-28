@@ -54,7 +54,8 @@ export function updateHUD(){
     const v=APP.playerVehicleEnt;
     const mode = s.settings.gearMode==='manual'?'M':'A';
     const warns = [v.tireFlat?'🛞 pneu furado':'', (v.oil??100)<25?'🛢️ óleo baixo':'', Math.abs(v.slip||0)>3.5?'💨 derrapando':''].filter(Boolean).join(' ');
-    $('gearInfo').textContent = `${v.spec.name} · ${mode}${v.gear<0?'R':v.gear} · ${Math.round((v.rpm||0)*9)}k rpm${v.fallen>0?' · 🤕 CAÍDO':''} ${warns}`;
+    const telem = `${Math.round(v.weightKg||0)} kg · susp ${Math.round((v.suspBase||0)*100)}%`;
+    $('gearInfo').textContent = `${v.spec.name} · ${mode}${v.gear<0?'R':v.gear} · ${Math.round((v.rpm||0)*9)}k rpm · ${telem}${v.fallen>0?' · 🤕 CAÍDO':''} ${warns}`;
   } else $('gearInfo').textContent = 'A pé';
   // combustível / dano / oficina
   if(p.inVehicle && APP.playerVehicleEnt){
@@ -62,7 +63,7 @@ export function updateHUD(){
     $('fuelBox').classList.remove('hidden');
     $('fuelBar').style.width=clamp(v.fuel/Math.max(1,v.spec.tank)*100,0,100)+'%';
     $('fuelBar').classList.toggle('low', v.fuel<v.spec.tank*0.18);
-    $('fuelText').textContent=`⛽ ${v.fuel.toFixed(1)}L · 🔧 ${Math.round(v.damage)}% · 🛢️ ${Math.round(v.oil??100)}%${v.tireFlat?' · 🛞 FURADO':''}`;
+    $('fuelText').textContent=`⛽ ${v.fuel.toFixed(1)}L · 🔧 ${Math.round(v.damage)}% · 🛢️ ${Math.round(v.oil??100)}% · 🛞 ${Math.round(v.weightKg||0)}kg${v.tireFlat?' · 🛞 FURADO':''}`;
     $('damageBar').style.width=clamp(v.damage,0,100)+'%';
     const rb=$('rpmBar'); if(rb){ rb.style.width=clamp((v.rpm||0)*100,0,100)+'%'; rb.classList.toggle('redline',(v.rpm||0)>0.92); }
   } else $('fuelBox').classList.add('hidden');
@@ -294,7 +295,8 @@ export function renderPhone(appId){
         <button class="btn sm" data-act="bank-withdraw" data-arg="2000">Sacar 2k</button>
         <button class="btn sm" data-act="bank-loan" data-arg="5000">Empréstimo +5k</button>
         ${debt?`<button class="btn sm primary" data-act="bank-payloan">Pagar empréstimo</button>`:''}
-      </div><p class="hint">Transferência: use Depositar/Sacar entre conta e poupança. A poupança rende 1% ao amanhecer.</p></div>`;
+      </div><p class="hint">Transferência: use Depositar/Sacar entre conta e poupança. A poupança rende 1% ao amanhecer.</p></div>
+      <div class="ph-card"><h3>🧾 Extrato</h3><div class="ph-list">${(s.transactions||[]).slice(0,12).map(t=>`<div class="ph-item"><div><b>${t.label}</b><small>Dia ${t.day} · ${t.time||''} · ${t.account||''}</small></div><b style="color:${t.amount>=0?'#69f0ae':'#ff8a80'}">${t.amount>=0?'+':'-'}${fmtBRL(Math.abs(t.amount))}</b></div>`).join('')||'<p class="hint">Nenhuma movimentação registrada ainda. Deposite, saque ou use o Pix.</p>'}</div></div>`;
   }
   if(phoneApp==='contatos'){
     html+=`<div class="ph-list">${CONTACTS.map(c=>`<div class="ph-item"><div><b>${c.name}</b><small>${c.role} · ${c.phone}</small></div><button class="btn sm" data-act="contact-call" data-arg="${c.name}">Ligar</button></div>`).join('')}</div>`;

@@ -26,20 +26,21 @@ await page.evaluate(()=>window.APP.onUIAction('story-accept'));
 await new Promise(r=>setTimeout(r,400));
 console.log('QUEST CAP1:', await page.evaluate(()=>{const q=window.APP.quest; return q? q.title+' | step='+q.step+' | reward='+q.reward : 'nenhuma';}));
 const cap1 = await page.evaluate(()=>({pickup:window.APP.quest.pickup, dest:window.APP.quest.dest}));
-await page.evaluate((c)=>{ const A=window.APP; A.playerVehicleEnt.mesh.position.set(c.pickup.x,0,c.pickup.z+2); A.playerVehicleEnt.speed=0; }, cap1);
-await new Promise(r=>setTimeout(r,500));
+await page.evaluate((c)=>{ const A=window.APP; A.playerVehicleEnt.mesh.position.set(c.pickup.x,0,c.pickup.z+2); A.playerVehicleEnt.speed=0; A.player.pos.set(c.pickup.x,0,c.pickup.z+2); }, cap1);
+await new Promise(r=>setTimeout(r,1500));
 await page.keyboard.press('KeyE');
-await new Promise(r=>setTimeout(r,400));
+await new Promise(r=>setTimeout(r,1200));
+if(await page.evaluate(()=>window.APP.quest?.step)!=='deliver'){ await page.keyboard.press('KeyE'); await new Promise(r=>setTimeout(r,1200)); }
 console.log('APOS COLETA step:', await page.evaluate(()=>window.APP.quest?.step));
-await page.evaluate((c)=>{ const A=window.APP; A.playerVehicleEnt.mesh.position.set(c.dest.x,0,c.dest.z); A.playerVehicleEnt.speed=0; }, cap1);
-await new Promise(r=>setTimeout(r,1000));
+await page.evaluate((c)=>{ const A=window.APP; A.playerVehicleEnt.mesh.position.set(c.dest.x,0,c.dest.z); A.playerVehicleEnt.speed=0; A.player.pos.set(c.dest.x,0,c.dest.z); }, cap1);
+await new Promise(r=>setTimeout(r,2500));
 console.log('CAP1 CONCLUIDO quest=', await page.evaluate(()=>window.APP.quest?'ainda ativa':'nenhuma'), '| storyIndex=', await page.evaluate(()=>window.APP.state.s.storyIndex), '| dinheiro=', await page.evaluate(()=>window.APP.state.s.money));
 // --- cancela qualquer coisa e testa corrida: vai ao grid e larga ---
 await page.evaluate(()=>window.APP.onUIAction('race-start'));
 await new Promise(r=>setTimeout(r,400));
 console.log('RACE QUEST:', await page.evaluate(()=>{const q=window.APP.quest; return q? q.type+' step='+q.step : 'nenhuma';}));
-await page.evaluate(()=>{ const A=window.APP; A.playerVehicleEnt.mesh.position.set(542,0,300); A.playerVehicleEnt.speed=0; A.playerVehicleEnt.heading=Math.PI; });
-await new Promise(r=>setTimeout(r,600));
+await page.evaluate(()=>{ const A=window.APP; A.playerVehicleEnt.mesh.position.set(542,0,300); A.playerVehicleEnt.speed=0; A.playerVehicleEnt.heading=Math.PI; A.player.pos.set(542,0,300); });
+await new Promise(r=>setTimeout(r,1500));
 console.log('PROMPT GRID:', await page.evaluate(()=>document.getElementById('prompt')?.textContent));
 await page.keyboard.press('KeyE');
 await new Promise(r=>setTimeout(r,600));

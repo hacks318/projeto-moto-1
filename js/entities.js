@@ -1,12 +1,13 @@
 // PROJETO MOTO 1 — veículos, trânsito (IA), pedestres e física arcade
 import * as THREE from '../vendor/three.module.js';
-import { VEHICLES, TRAFFIC_MODELS, TRAFFIC_COLORS, ROAD_XS, HIGHWAY, WATER_ZONES } from './data.js';
+import { VEHICLES, TRAFFIC_MODELS, TRAFFIC_COLORS, ROAD_XS, HIGHWAY, WATER_ZONES, vehicleTelemetry } from './data.js';
 import { makeVehicleMesh, makePerson, animatePerson } from './models.js';
 import { clamp, rand, pick } from './state.js';
 
 let vehSeq=0;
 export function createVehicle(scene, model, opt={}){
   const spec = VEHICLES[model];
+  const telemetria = vehicleTelemetry(spec);
   const color = opt.color ?? pick(TRAFFIC_COLORS);
   const mesh = makeVehicleMesh(model, color);
   mesh.position.set(opt.x||0, 0, opt.z||0);
@@ -24,6 +25,7 @@ export function createVehicle(scene, model, opt={}){
     exhaustLvl:opt.exhaustLvl||0, suspLvl:opt.suspLvl||0, neon:opt.neon||0, decal:opt.decal||0, dirt:opt.dirt||0, rimColor:opt.rimColor||0, kmAccum:opt.km||0,
     fallen:0, fallSide:1, fallPitch:0, instability:0, _lx:undefined, _lz:undefined, _physT:0, _fallHurt:false,
     radius: Math.max(spec.wid, spec.len*0.32),
+    weightKg: telemetria.weight, suspBase: telemetria.susp, suspVis:0, suspVel:0, _baseY:0, _suspY:0,
     ai: opt.ai || {},
     honkCd: rand(4,20),
   };
@@ -217,7 +219,20 @@ export function drivePhysics(e, throttle, brake, steer, dt, opts={}){
   const spin = vf*dt/0.35;
   if(e.glbWheels?.length){ const ax=e.wheelAxis||'x'; e.glbWheels.forEach(w=>{ w.rotation[ax] += spin; }); }
   else e.mesh.userData.wheels?.forEach(w=>{ w.rotation.x += spin; });
-  const pitchSquat = clamp(-engForce*0.004, -0.07, 0.09);
+  // suspensão: mergulho na aceleração/frenagem amortecido pelo nível instalado; peso muda a resposta
+  const suspLvl = e.suspLvl||0;
+  const weightMul = clamp(420/Math.max(80,(e.weightKg||420)), 0.55, 1.7);
+  const suspTarget = clamp((brakeForce>0? brakeForce*0.012 : -engForce*0.010) * (1+suspLvl*0.45) * weightMul, -0.16, 0.20);
+  const suspStiff = (5.5+suspLvl*3.5)*(e.suspBase||0.7);
+  e.suspVel = ((e.suspVel||0) + ((suspTarget-(e.suspVis||0))*suspStiff - (e.suspVel||0)*7)*dt);
+  e.suspVis = clamp((e.suspVis||0)+e.suspVel*dt, -0.22, 0.26);
+  const pitchSquat = clamp((e.suspVis||0) + clamp(-engForce*0.004, -0.07, 0.09)*0.35, -0.16, 0.20);
+  if(!isMoto){
+    if(Math.abs((e.mesh.position.y||0)-(e._baseY||0))>0.8) e._baseY = Math.max(0, e.mesh.position.y||0);
+    e.mesh.position.y = Math.max(0, (e._baseY||0) - Math.abs(e.suspVis||0)*0.10);
+  } else {
+    e.mesh.position.y = Math.max(0, e.mesh.position.y||0);
+  }
   if(isMoto){
     e.mesh.rotation.z = -e.leanVis;
     e.mesh.rotation.x = -e.wheelie + e.stoppie + pitchSquat*0.5;
