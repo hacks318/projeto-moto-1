@@ -6,7 +6,11 @@
 <title>PROJETO MOTO 1 — Simulador de Vida em Mundo Aberto</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏍️</text></svg>">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="theme-color" content="#0b1026">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
@@ -58,6 +62,7 @@
     <button id="btnPhone" class="hudBtn">📱<span id="phoneBadge" class="hidden">0</span></button>
     <button id="btnMap" class="hudBtn">🗺️</button>
     <button id="btnHelpHud" class="hudBtn">🎮</button>
+    <button id="btnInstallGame" class="hudBtn hidden" title="Instalar como app">📲</button>
   </div>
   <div id="prompt" class="hidden"></div>
   <div id="bustWarn" class="hidden">🚔 POLÍCIA TE PEGOU! Fique parado e a abordagem vai acontecer... <b>FOGE!</b></div>
@@ -201,6 +206,34 @@
 </div>
 
 <script>
+let deferredInstallPrompt=null;
+window.__installPromptReady=false;
+addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault();
+  deferredInstallPrompt=e;
+  window.__installPromptReady=true;
+  document.getElementById('btnInstallGame')?.classList.remove('hidden');
+  const b=document.getElementById('btnPwa'); if(b) b.textContent='📲 Instalar app agora';
+});
+addEventListener('appinstalled',()=>{
+  deferredInstallPrompt=null;
+  window.__installPromptReady=false;
+  document.getElementById('btnInstallGame')?.classList.add('hidden');
+  const b=document.getElementById('btnPwa'); if(b) b.textContent='✅ App instalado';
+});
+async function promptInstall(){
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    try{ await deferredInstallPrompt.userChoice; }catch(e){}
+    deferredInstallPrompt=null;
+    document.getElementById('btnInstallGame')?.classList.add('hidden');
+    return true;
+  }
+  return false;
+}
+document.getElementById('btnInstallGame')?.addEventListener('click',async()=>{
+  if(!(await promptInstall())) alert('Para instalar: no Chrome/Android toque em ⋮ › "Instalar app" (ou "Adicionar à tela inicial").');
+});
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

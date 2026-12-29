@@ -25,16 +25,25 @@ function signTexture(text, bg='#1565c0', fg='#fff'){
 
 export function createWorld(renderer){
   const scene = new THREE.Scene();
+  // céu em degradê (shader simples, cor atualizada no ciclo dia/noite)
+  const skyUniforms = { topColor:{value:new THREE.Color(0x3f7fbf)}, bottomColor:{value:new THREE.Color(0xbfe0f5)}, offset:{value:12}, exponent:{value:0.75} };
+  const skyMat = new THREE.ShaderMaterial({
+    uniforms: skyUniforms, side: THREE.BackSide, depthWrite:false, fog:false,
+    vertexShader:`varying vec3 vWorldPosition; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader:`uniform vec3 topColor; uniform vec3 bottomColor; uniform float offset; uniform float exponent; varying vec3 vWorldPosition; void main(){ float h=normalize(vWorldPosition+vec3(0.0,offset,0.0)).y; gl_FragColor=vec4(mix(bottomColor,topColor,max(pow(max(h,0.0),exponent),0.0)),1.0); }`
+  });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(2200,24,12), skyMat);
+  skyDome.name='skyDome'; scene.add(skyDome);
   scene.background = new THREE.Color(0x87bfe8);
-  scene.fog = new THREE.Fog(0x87bfe8, 180, 900);
+  scene.fog = new THREE.FogExp2(0x87bfe8, 0.0016);
   const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 2500);
   camera.position.set(30,10,90);
 
   const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x6b7c5e, 0.9); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff2cc, 2.2);
   sun.castShadow = true; sun.shadow.mapSize.set(2048,2048);
-  sun.shadow.camera.left=-160; sun.shadow.camera.right=160; sun.shadow.camera.top=160; sun.shadow.camera.bottom=-160;
-  sun.shadow.camera.far=700; sun.shadow.bias=-0.0004;
+  sun.shadow.camera.left=-220; sun.shadow.camera.right=220; sun.shadow.camera.top=220; sun.shadow.camera.bottom=-220;
+  sun.shadow.camera.far=900; sun.shadow.bias=-0.00035; sun.shadow.normalBias=0.02;
   scene.add(sun); scene.add(sun.target);
   const moon = new THREE.DirectionalLight(0x8fb8ff, 0); moon.position.set(-100,180,-80); scene.add(moon);
 
@@ -551,10 +560,15 @@ export function createWorld(renderer){
     if(duskF>0.25) sky.lerp(skyDusk, clamp(duskF,0,0.75));
     if(weather==='chuva'||weather==='tempestade') sky.lerp(skyRain,0.65);
     scene.background.copy(sky); scene.fog.color.copy(sky);
-    scene.fog.near = weather==='tempestade'?60:170; scene.fog.far = weather==='tempestade'?420:(weather==='chuva'?650:950);
+    if(scene.fog && scene.fog.isFogExp2) scene.fog.density = weather==='tempestade'?0.0075:(weather==='chuva'?0.0038:(weather==='nublado'?0.0022:0.0016));
+    else if(scene.fog){ scene.fog.near = weather==='tempestade'?60:170; scene.fog.far = weather==='tempestade'?420:(weather==='chuva'?650:950); }
     const sunAngle = ((hour-6)/12)*Math.PI; // leste->oeste
     const sx = Math.cos(sunAngle)*260, sy = Math.max(14, Math.sin(sunAngle)*240 + 20);
     const px = playerPos? playerPos.x:0, pz = playerPos? playerPos.z:0;
+    // degradê do céu acompanha o ciclo (topo mais escuro, horizonte claro)
+    skyUniforms.topColor.value.copy(sky).multiplyScalar(0.55+dayF*0.25);
+    skyUniforms.bottomColor.value.copy(sky).lerp(new THREE.Color(0xffffff),0.18+dayF*0.1);
+    skyDome.position.set(px,0,pz);
     sun.position.set(px+sx, sy, pz-80);
     sun.target.position.set(px,0,pz);
     moon.position.set(px - sx*0.8, 200, pz+100);

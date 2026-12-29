@@ -1,7 +1,7 @@
 /* PROJETO MOTO 1 — service worker (PWA instalável) */
-const CACHE = 'moto1-v3';
+const CACHE = 'moto1-v4';
 const ASSETS = [
-  './', './index.html', './game.html', './manifest.webmanifest', './icons/icon.svg',
+  './', './index.html', './game.html', './manifest.webmanifest', './icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png',
   './css/style.css',
   './js/data.js','./js/state.js','./js/audio.js','./js/models.js','./js/world.js','./js/entities.js','./js/ui.js','./js/main.js',
   './vendor/three.module.js','./vendor/jszip.min.js',
@@ -26,6 +26,12 @@ const ASSETS = [
   './assets/sketchfab/models/chao-fcab38/scene.gltf','./assets/sketchfab/models/chao-fcab38/scene.bin',
   './assets/sketchfab/models/personagem-f035ea/scene.gltf','./assets/sketchfab/models/personagem-f035ea/scene.bin',
   './assets/sketchfab/models/personagem-ef743f/scene.gltf','./assets/sketchfab/models/personagem-ef743f/scene.bin',
+  './assets/sketchfab/models/moto-real-5647a6/scene.gltf','./assets/sketchfab/models/moto-real-5647a6/scene.bin',
+  './assets/sketchfab/models/moto-real-23a81c/scene.gltf','./assets/sketchfab/models/moto-real-23a81c/scene.bin',
+  './assets/sketchfab/models/moto-real-4af2b6/scene.gltf','./assets/sketchfab/models/moto-real-4af2b6/scene.bin',
+  './assets/sketchfab/models/carro-real-03af3f/scene.gltf','./assets/sketchfab/models/carro-real-03af3f/scene.bin',
+  './assets/sketchfab/models/carro-real-08f7bb/scene.gltf','./assets/sketchfab/models/carro-real-08f7bb/scene.bin',
+  './assets/sketchfab/models/personagem-real-394c10/scene.gltf','./assets/sketchfab/models/personagem-real-394c10/scene.bin',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

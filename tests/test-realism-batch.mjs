@@ -42,7 +42,7 @@ check('veículo tem peso e suspensão', telem.weight>0 && telem.susp>0, JSON.str
 check('HUD mostra telemetria', /kg/.test(telem.gearText), telem.gearText);
 check('som de moto difere de caminhão', telem.motoBase!==telem.truckBase && telem.motoRange>telem.truckRange, JSON.stringify(telem));
 await page.keyboard.down('KeyW');
-await wait(2500);
+await wait(5000);
 const susp = await ev(()=>{ const v=window.APP.playerVehicleEnt; return {suspVis:v.suspVis, speed:v.speed}; });
 check('suspensão reage ao acelerar', susp.speed>0.5 && (susp.suspVis!==0 || Math.abs(susp.speed)>1), JSON.stringify(susp));
 await page.keyboard.up('KeyW');

@@ -51,12 +51,14 @@ playerMesh.position.set(S.pos.x,0,S.pos.z);
 scene.add(playerMesh);
 function applyOutfit(){
   const o=outfitDef(), u=playerMesh.userData;
-  u.torso.material.color.set(o.shirt); u.armL.material.color.set(o.shirt); u.armR.material.color.set(o.shirt);
-  u.legL.material.color.set(o.pants); u.legR.material.color.set(o.pants);
-  u.head.material.color.set(S.character?.skin ?? o.skin);
-  // sapatos
-  playerMesh.children.forEach(c=>{ if(c.geometry?.parameters?.width===0.17) c.material.color.set(o.shoes); });
-  if(u.helmet){ u.helmet.children.forEach((c,i)=>{ if(i===0) c.material.color.set(o.helmet); }); }
+  const paint=(root,color)=>{ if(!root) return; root.traverse?.(n=>{ if(n.isMesh&&n.material?.color) n.material.color.set(color); }); if(root.isMesh&&root.material?.color) root.material.color.set(color); };
+  paint(u.torso,o.shirt);
+  paint(u.armL,o.shirt); paint(u.armR,o.shirt);
+  paint(u.legL,o.pants); paint(u.legR,o.pants);
+  if(u.head?.material?.color) u.head.material.color.set(S.character?.skin ?? o.skin);
+  // sapatos (filhos nomeados das pernas)
+  playerMesh.traverse(c=>{ if(c.isMesh && c.name==='shoe') c.material.color.set(o.shoes); });
+  if(u.helmet){ u.helmet.children.forEach((c,i)=>{ if(i===0&&c.material?.color) c.material.color.set(o.helmet); }); }
 }
 // cabelos alternativos da criacao de personagem (secao 1)
 const hairLongMesh=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.62,0.09), new THREE.MeshStandardMaterial({color:0x3e2723,roughness:0.9}));
@@ -93,11 +95,20 @@ traffic.spawnInitial(34);
 const peds=new PedSystem(scene); peds.spawnInitial(46);
 // personagens 3D do Sketchfab (CC Attribution) parados em pontos movimentados da cidade
 const sketchfabPeople=[];
+function dressRealPerson(m){
+  // roupa simples sobre o modelo realista (camiseta + calça) p/ não ficar nu na rua
+  const shirt=new THREE.Mesh(new THREE.CylinderGeometry(0.24,0.20,0.55,14), new THREE.MeshStandardMaterial({color:pick([0x2196f3,0xe53935,0x43a047,0xfb8c00,0x5e35b1]),roughness:0.85}));
+  shirt.position.set(0,1.22,0); shirt.scale.set(1.15,1,0.72); shirt.castShadow=true; m.add(shirt);
+  const pants=new THREE.Mesh(new THREE.CylinderGeometry(0.21,0.17,0.55,14), new THREE.MeshStandardMaterial({color:0x263238,roughness:0.9}));
+  pants.position.set(0,0.72,0); pants.scale.set(1.1,1,0.75); pants.castShadow=true; m.add(pants);
+  return m;
+}
 (async()=>{ try{
   const spots=[[64,-366],[-54,-126],[8,126],[-64,138],[250,-54],[366,66],[-34,644],[254,314],[134,-54],[-250,-126],[58,374],[-486,-246]];
   for(let i=0;i<spots.length;i++){
-    const url=i%2? 'assets/sketchfab/models/personagem-ef743f/scene.gltf' : 'assets/sketchfab/models/personagem-f035ea/scene.gltf';
+    const url=i%3===0? 'assets/sketchfab/models/personagem-ef743f/scene.gltf' : 'assets/sketchfab/models/personagem-real-394c10/scene.gltf';
     const m=await loadGLBModel(url,1.75,1.75);
+    if(url.includes('personagem-real')) dressRealPerson(m);
     m.position.set(spots[i][0],0,spots[i][1]); m.rotation.y=rand(0,Math.PI*2);
     m.userData.baseRot=m.rotation.y;
     m.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
@@ -921,10 +932,11 @@ function applyAccessories(){
   }
   cap.visible=!!acc.cap;
   if(acc.cap) cap.material.color.set(acc.cap);
-  // luvas: mangas dos bracos mudam a cor
+  // luvas: mangas dos bracos mudam a cor (grupos articulados — pinta a hierarquia)
   const u=playerMesh.userData;
-  if(u.armL) u.armL.material.color.set(acc.gloves||outfitDef().shirt);
-  if(u.armR) u.armR.material.color.set(acc.gloves||outfitDef().shirt);
+  const paintArm=(root,color)=>{ if(!root) return; root.traverse?.(n=>{ if(n.isMesh&&n.material?.color) n.material.color.set(color); }); if(root.isMesh&&root.material?.color) root.material.color.set(color); };
+  paintArm(u.armL, acc.gloves||outfitDef().shirt);
+  paintArm(u.armR, acc.gloves||outfitDef().shirt);
 }
 
 // ---------- painéis de estabelecimentos ----------

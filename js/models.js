@@ -21,6 +21,13 @@ export const GLB_VEHICLES = {
   moto_classica: {url:'assets/sketchfab/models/moto-a5b06b/scene.gltf', rotY:0},
   carro_coupe:   {url:'assets/sketchfab/models/carro-6fb6be/scene.gltf', rotY:0},
   carro_muscle:  {url:'assets/sketchfab/models/carro-ff104a/scene.gltf', rotY:0},
+  // --- lote realista (Sketchfab CC Attribution, baixados com conta logada) ---
+  moto_corrida:  {url:'assets/sketchfab/models/moto-real-5647a6/scene.gltf', rotY:Math.PI/2},
+  moto_esportiva:{url:'assets/sketchfab/models/moto-real-23a81c/scene.gltf', rotY:0},
+  moto_naked:    {url:'assets/sketchfab/models/moto-real-4af2b6/scene.gltf', rotY:0},
+  superesportivo:{url:'assets/sketchfab/models/carro-real-03af3f/scene.gltf', rotY:Math.PI, axis:'z'},
+  carro_esporte: {url:'assets/sketchfab/models/carro-real-03af3f/scene.gltf', rotY:Math.PI, axis:'z'},
+  carro_sedan:   {url:'assets/sketchfab/models/carro-real-08f7bb/scene.gltf', rotY:Math.PI/2},
 };
 const gltfLoader = new GLTFLoader();
 const glbCache = new Map();
@@ -49,6 +56,7 @@ export async function loadGLBModel(url, targetLen, targetH=null){
   wrap.traverse(o=>{
     if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; }
     if(o.name && /wheel|tire|tyre/i.test(o.name)) wheels.push(o);
+    if(o.name && /front.?wheel/i.test(o.name)) wheels.push(o);
   });
   wrap.userData.wheels = wheels;
   return wrap;
@@ -291,15 +299,35 @@ export function makeVehicleMesh(key, color){
 export function makePerson(opt={}){
   const g = new THREE.Group();
   const skin = opt.skin||0xf2c79b, shirt = opt.shirt||0x2196f3, pants = opt.pants||0x263238, shoes = opt.shoes||0xffffff;
-  const legL = box(0.16,0.72,0.18,pants,-0.11,0.36,0); const legR = box(0.16,0.72,0.18,pants,0.11,0.36,0);
-  legL.geometry.translate(0,-0.28,0); legL.position.y=0.72; legR.geometry.translate(0,-0.28,0); legR.position.y=0.72;
-  const torso = box(0.44,0.62,0.24,shirt,0,1.12,0);
-  const armL = box(0.11,0.58,0.13,shirt,-0.29,1.12,0); armL.geometry.translate(0,-0.2,0); armL.position.y=1.34;
-  const armR = box(0.11,0.58,0.13,shirt,0.29,1.12,0); armR.geometry.translate(0,-0.2,0); armR.position.y=1.34;
-  const head = box(0.3,0.32,0.3,skin,0,1.62,0);
-  const hair = box(0.32,0.12,0.32,opt.hair||0x3e2723,0,1.82,0);
-  const shoeL = box(0.17,0.09,0.3,shoes,-0.11,0.05,0.03); const shoeR = box(0.17,0.09,0.3,shoes,0.11,0.05,0.03);
-  g.add(legL,legR,torso,armL,armR,head,hair,shoeL,shoeR);
+  const SM=(geo,color,x=0,y=0,z=0,r=0.72,m=0.04)=>{ const mm=new THREE.Mesh(geo,mat(color,{r,m})); mm.position.set(x,y,z); mm.castShadow=true; mm.receiveShadow=true; return mm; };
+  // pernas com coxa/panturrilha arredondadas (pivô no quadril p/ animação)
+  const mkLeg=(x)=>{
+    const hip=new THREE.Group(); hip.position.set(x,0.78,0);
+    const thigh=SM(new THREE.CylinderGeometry(0.085,0.07,0.42,10),pants,0,-0.2,0);
+    const knee=SM(new THREE.SphereGeometry(0.075,10,8),pants,0,-0.41,0.01);
+    const calf=SM(new THREE.CylinderGeometry(0.065,0.05,0.34,10),pants,0,-0.58,0);
+    const shoe=SM(new THREE.BoxGeometry(0.15,0.09,0.28),shoes,0,-0.76,0.05,0.85,0); shoe.name='shoe';
+    hip.add(thigh,knee,calf,shoe); g.add(hip); return hip;
+  };
+  const legL=mkLeg(-0.11), legR=mkLeg(0.11);
+  // tronco com ombros arredondados + pescoço
+  const torso=SM(new THREE.CylinderGeometry(0.21,0.17,0.62,14),shirt,0,1.12,0,0.8);
+  torso.scale.set(1.25,1,0.72);
+  const hips=SM(new THREE.SphereGeometry(0.19,12,10),pants,0,0.82,0,0.85); hips.scale.set(1.25,0.7,0.8);
+  const neck=SM(new THREE.CylinderGeometry(0.055,0.065,0.12,10),skin,0,1.47,0);
+  const mkArm=(x)=>{
+    const sh=new THREE.Group(); sh.position.set(x,1.38,0);
+    const upper=SM(new THREE.CylinderGeometry(0.06,0.052,0.34,10),shirt,0,-0.16,0);
+    const elbow=SM(new THREE.SphereGeometry(0.055,10,8),shirt,0,-0.33,0);
+    const fore=SM(new THREE.CylinderGeometry(0.048,0.04,0.28,10),skin,0,-0.47,0);
+    const hand=SM(new THREE.SphereGeometry(0.055,10,8),skin,0,-0.63,0.01);
+    sh.add(upper,elbow,fore,hand); g.add(sh); return sh;
+  };
+  const armL=mkArm(-0.28), armR=mkArm(0.28);
+  const head=SM(new THREE.SphereGeometry(0.155,18,14),skin,0,1.66,0,0.62,0.02);
+  head.scale.set(0.92,1.08,0.98);
+  const hair=SM(new THREE.SphereGeometry(0.163,16,10,0,Math.PI*2,0,Math.PI*0.52),opt.hair||0x3e2723,0,1.70,-0.012,0.9);
+  hair.scale.set(0.95,1.05,1.0);
   let helmet=null;
   if(opt.helmet){
     helmet = new THREE.Group();
@@ -308,7 +336,8 @@ export function makePerson(opt={}){
     const visor = box(0.34,0.1,0.05,0x10202e,0,0.06,0.2,{mat:mat(0x10202e,{r:0.1,m:0.8})});
     helmet.add(dome,visor); helmet.position.set(0,1.68,0); g.add(helmet);
   }
-  g.userData={legL,legR,armL,armR,helmet,head,torso,hair};
+  g.add(torso,hips,neck,head,hair);
+  g.userData={legL,legR,armL,armR,helmet,head,torso,hair,hips,neck};
   return g;
 }
 
@@ -317,9 +346,13 @@ export function animatePerson(mesh, t, speed01=0.5, riding=false){
   if(riding){
     u.legL.rotation.x=-1.25; u.legR.rotation.x=-1.25;
     u.armL.rotation.x=-0.85; u.armR.rotation.x=-0.85;
+    if(u.head) u.head.rotation.x=0.08;
     return;
   }
   const sw = Math.sin(t*9)*0.65*speed01;
   u.legL.rotation.x=sw; u.legR.rotation.x=-sw;
   u.armL.rotation.x=-sw*0.8; u.armR.rotation.x=sw*0.8;
+  // respiração/balanço sutil p/ não parecer boneco rígido
+  if(u.torso){ u.torso.scale.y = 1 + Math.sin(t*2.2)*0.012; u.torso.rotation.y = Math.sin(t*9)*0.03*speed01; }
+  if(u.head){ u.head.rotation.x = Math.sin(t*9)*0.04*speed01; u.head.rotation.y = Math.sin(t*1.7)*0.06; }
 }

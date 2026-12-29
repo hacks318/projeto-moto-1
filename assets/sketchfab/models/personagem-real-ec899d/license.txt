@@ -1,0 +1,11 @@
+Model Information:
+* title:	Male Dancing Animation
+* source:	https://sketchfab.com/3d-models/male-dancing-animation-ec899d0b6254487fb0fb6f8b111dc642
+* author:	OverseerThuror (https://sketchfab.com/OverseerThuror)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Male Dancing Animation" (https://sketchfab.com/3d-models/male-dancing-animation-ec899d0b6254487fb0fb6f8b111dc642) by OverseerThuror (https://sketchfab.com/OverseerThuror) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
