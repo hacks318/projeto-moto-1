@@ -55,6 +55,12 @@ export class GameState{
     catch(e){ console.warn('save', e); return false; }
   }
   reset(){ localStorage.removeItem(this.key); this.s = defaultState(); }
+  resetAllSlots(){
+    for(const slot of ['slot1','slot2','slot3']) localStorage.removeItem(slotKey(slot));
+    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem('projetoMoto1Slot');
+    this.s = defaultState();
+  }
   get money(){ return this.s.money; }
   total(){ return this.s.money + this.s.bank; }
   logTx(label, amount, account='Conta'){ this.s.transactions=this.s.transactions||[]; this.s.transactions.unshift({label, amount:Math.round(amount), account, day:this.s.day, time:this.clock()}); this.s.transactions=this.s.transactions.slice(0,80); }

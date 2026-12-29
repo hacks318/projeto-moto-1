@@ -10,23 +10,24 @@ export const GLB_VEHICLES = {
   moto_popular:  {url:'assets/sketchfab/models/moto-a8444c/scene.gltf', rotY:0},
   moto_trilha:   {url:'assets/sketchfab/models/moto-4fc350/scene.gltf', rotY:0},
   moto_esportiva:{url:'assets/sketchfab/models/moto-9c486a/scene.gltf', rotY:0},
-  scooter:       {url:'assets/sketchfab/models/moto-b33094/scene.gltf', rotY:0},
+  // scooter/suv/caminhonete: sem GLB mapeado ate baixar os modelos da lista em SKETCHFAB-RESEARCH.md
+  // (os anteriores estavam errados: scooter=bike chainless, suv=muscle car, caminhonete=sports car;
+  //  o procedural de js/models.js representa melhor cada tipo enquanto isso)
   carro_popular: {url:'assets/sketchfab/models/carro-f822f0/scene.gltf', rotY:0},
   carro_sedan:   {url:'assets/sketchfab/models/carro-28f331/scene.gltf', rotY:0},
   carro_esporte: {url:'assets/sketchfab/models/carro-898e9b/scene.gltf', rotY:0},
   superesportivo:{url:'assets/sketchfab/models/carro-be624b/scene.gltf', rotY:0},
-  suv:           {url:'assets/sketchfab/models/carro-641efc/scene.gltf', rotY:0},
-  caminhonete:   {url:'assets/sketchfab/models/carro-d8297c/scene.gltf', rotY:0},
   moto_harley:   {url:'assets/sketchfab/models/moto-3e6f9b/scene.gltf', rotY:0},
   moto_classica: {url:'assets/sketchfab/models/moto-a5b06b/scene.gltf', rotY:0},
   carro_coupe:   {url:'assets/sketchfab/models/carro-6fb6be/scene.gltf', rotY:0},
   carro_muscle:  {url:'assets/sketchfab/models/carro-ff104a/scene.gltf', rotY:0},
   // --- lote realista (Sketchfab CC Attribution, baixados com conta logada) ---
+  // lote realista: so os "heroicos" (corrida/premium). moto_naked e carro_esporte voltaram aos
+  // originais leves (moto-995a87 / Mazda RX7 898e9b) — o Ninja real de 18 MB e o Porsche repetido
+  // no carro_esporte pesavam no trafego e duplicavam silhueta. Ver SKETCHFAB-RESEARCH.md.
   moto_corrida:  {url:'assets/sketchfab/models/moto-real-5647a6/scene.gltf', rotY:Math.PI/2},
   moto_esportiva:{url:'assets/sketchfab/models/moto-real-23a81c/scene.gltf', rotY:0},
-  moto_naked:    {url:'assets/sketchfab/models/moto-real-4af2b6/scene.gltf', rotY:0},
   superesportivo:{url:'assets/sketchfab/models/carro-real-03af3f/scene.gltf', rotY:Math.PI, axis:'z'},
-  carro_esporte: {url:'assets/sketchfab/models/carro-real-03af3f/scene.gltf', rotY:Math.PI, axis:'z'},
   carro_sedan:   {url:'assets/sketchfab/models/carro-real-08f7bb/scene.gltf', rotY:Math.PI/2},
 };
 const gltfLoader = new GLTFLoader();
@@ -54,7 +55,7 @@ export async function loadGLBModel(url, targetLen, targetH=null){
   wrap.add(inner);
   const wheels = [];
   wrap.traverse(o=>{
-    if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; }
+    if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; if(o.material && 'envMapIntensity' in o.material) o.material.envMapIntensity=0.65; }
     if(o.name && /wheel|tire|tyre/i.test(o.name)) wheels.push(o);
     if(o.name && /front.?wheel/i.test(o.name)) wheels.push(o);
   });
@@ -65,7 +66,7 @@ export async function loadGLBModel(url, targetLen, targetH=null){
 const matCache = new Map();
 export function mat(color, opt={}){
   const key = color+'_'+JSON.stringify(opt);
-  if(!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({color, roughness:opt.r??0.55, metalness:opt.m??0.35, emissive:opt.e||0x000000, emissiveIntensity:opt.ei||1}));
+  if(!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({color, roughness:opt.r??0.55, metalness:opt.m??0.35, emissive:opt.e||0x000000, emissiveIntensity:opt.ei||1, envMapIntensity:opt.env??0.55}));
   return matCache.get(key);
 }
 function box(w,h,d,color,x=0,y=0,z=0,opt={}){

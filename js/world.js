@@ -26,16 +26,37 @@ function signTexture(text, bg='#1565c0', fg='#fff'){
 export function createWorld(renderer){
   const scene = new THREE.Scene();
   // céu em degradê (shader simples, cor atualizada no ciclo dia/noite)
-  const skyUniforms = { topColor:{value:new THREE.Color(0x3f7fbf)}, bottomColor:{value:new THREE.Color(0xbfe0f5)}, offset:{value:12}, exponent:{value:0.75} };
+  const skyUniforms = { topColor:{value:new THREE.Color(0x3f7fbf)}, bottomColor:{value:new THREE.Color(0xbfe0f5)}, offset:{value:12}, exponent:{value:0.75}, sunDir:{value:new THREE.Vector3(0.4,0.6,-0.3)}, sunColor:{value:new THREE.Color(0xfff2cc)} };
   const skyMat = new THREE.ShaderMaterial({
     uniforms: skyUniforms, side: THREE.BackSide, depthWrite:false, fog:false,
     vertexShader:`varying vec3 vWorldPosition; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWorldPosition=wp.xyz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-    fragmentShader:`uniform vec3 topColor; uniform vec3 bottomColor; uniform float offset; uniform float exponent; varying vec3 vWorldPosition; void main(){ float h=normalize(vWorldPosition+vec3(0.0,offset,0.0)).y; gl_FragColor=vec4(mix(bottomColor,topColor,max(pow(max(h,0.0),exponent),0.0)),1.0); }`
+    fragmentShader:`uniform vec3 topColor; uniform vec3 bottomColor; uniform float offset; uniform float exponent; uniform vec3 sunDir; uniform vec3 sunColor; varying vec3 vWorldPosition; void main(){ vec3 dir=normalize(vWorldPosition+vec3(0.0,offset,0.0)); float h=dir.y; vec3 col=mix(bottomColor,topColor,max(pow(max(h,0.0),exponent),0.0)); float s=max(dot(dir,normalize(sunDir)),0.0); col+=sunColor*(pow(s,600.0)*1.6+pow(s,10.0)*0.22); gl_FragColor=vec4(col,1.0); }`
   });
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(2200,24,12), skyMat);
   skyDome.name='skyDome'; scene.add(skyDome);
   scene.background = new THREE.Color(0x87bfe8);
   scene.fog = new THREE.FogExp2(0x87bfe8, 0.0016);
+  // Fase 1 (realismo): mapa de ambiente PBR gerado do ceu procedural (PMREM) — 0 MB externos,
+  // offline intacto. Da reflexo a metal/cromo dos carros GLB e base p/ asfalto molhado.
+  if(renderer){
+    try{
+      const ec=document.createElement('canvas'); ec.width=512; ec.height=256;
+      const ex=ec.getContext('2d');
+      const grad=ex.createLinearGradient(0,0,0,256);
+      grad.addColorStop(0,'#2f6fb4'); grad.addColorStop(0.48,'#bfe0f5'); grad.addColorStop(0.55,'#dfe9e4'); grad.addColorStop(0.62,'#6d7a5c'); grad.addColorStop(1,'#4a5540');
+      ex.fillStyle=grad; ex.fillRect(0,0,512,256);
+      const sunG=ex.createRadialGradient(150,115,2,150,115,60);
+      sunG.addColorStop(0,'rgba(255,250,220,1)'); sunG.addColorStop(0.25,'rgba(255,240,190,0.85)'); sunG.addColorStop(1,'rgba(255,240,190,0)');
+      ex.fillStyle=sunG; ex.fillRect(70,35,160,160);
+      ex.fillStyle='rgba(255,255,255,0.5)';
+      for(let i=0;i<14;i++){ ex.beginPath(); ex.ellipse((i*97)%512, 40+(i*53)%70, 26+(i%4)*9, 6+(i%3)*3, 0, 0, Math.PI*2); ex.fill(); }
+      const envTex=new THREE.CanvasTexture(ec);
+      envTex.mapping=THREE.EquirectangularReflectionMapping; envTex.colorSpace=THREE.SRGBColorSpace;
+      const pmrem=new THREE.PMREMGenerator(renderer);
+      scene.environment=pmrem.fromEquirectangular(envTex).texture;
+      envTex.dispose(); pmrem.dispose();
+    }catch(e){ console.warn('ambiente PBR falhou:', e?.message||e); }
+  }
   const camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.1, 2500);
   camera.position.set(30,10,90);
 
@@ -60,6 +81,11 @@ export function createWorld(renderer){
     x.fillStyle='#ffca28'; for(let y=0;y<h;y+=64) x.fillRect(w/2-3,y,6,36);
   },1,40);
   const roadTexH = roadTex.clone(); roadTexH.rotation=Math.PI/2; roadTexH.center.set(0.5,0.5); roadTexH.needsUpdate=true;
+  // Fase 1: materiais de asfalto COMPARTILHADOS (1 por sentido) — chuva baixa roughness/
+  // escurece/sobe reflexo via wetMats no update(). Rodovia entra na lista na secao dela.
+  const roadMatV=new THREE.MeshStandardMaterial({map:roadTex, roughness:0.9});
+  const roadMatH=new THREE.MeshStandardMaterial({map:roadTexH, roughness:0.9});
+  const wetMats=[roadMatV,roadMatH];
   const grassTex = canvasTex(512,512,(x,w,h)=>{
     x.fillStyle='#5d8a4a'; x.fillRect(0,0,w,h);
     for(let i=0;i<90;i++){ const g=70+rnd()*70|0; x.fillStyle=`rgba(${g*0.5|0},${g},${g*0.42|0},0.35)`; x.beginPath(); x.ellipse(rnd()*w,rnd()*h,20+rnd()*50,10+rnd()*30,rnd()*3,0,7); x.fill(); }
@@ -69,18 +95,28 @@ export function createWorld(renderer){
     for(let i=0;i<140;i++){ x.fillStyle=rnd()>0.5?'rgba(255,235,160,0.85)':'rgba(255,255,255,0.7)'; x.beginPath(); x.arc(rnd()*w,rnd()*h,1.6,0,7); x.fill(); }
   },170,170);
   const sidewalkMat = new THREE.MeshStandardMaterial({color:0x9aa0a3, roughness:0.95});
+  // Fase 1: emissiveMap das janelas desenhado no MESMO loop (nenhuma chamada rnd extra →
+  // o layout rng da cidade fica identico). À noite, emissiveIntensity>0 acende so as janelas lit.
   const facadeTexs = [0xffffff,0xffe0b2,0xbbdefb,0xf8bbd0,0xdcedc8,0xede7f6].map((tint,i)=>{
-    return canvasTex(256,512,(x,w,h)=>{
+    const ec=document.createElement('canvas'); ec.width=256; ec.height=512;
+    const ectx=ec.getContext('2d'); ectx.fillStyle='#000000'; ectx.fillRect(0,0,256,512);
+    const map=canvasTex(256,512,(x,w,h)=>{
       x.fillStyle='#'+new THREE.Color(tint).getHexString(); x.fillRect(0,0,w,h);
       const cols=6, rows=12;
       for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
         const lit=rnd()>0.72;
+        const wx=12+c*(w-24)/cols, wy=16+r*(h-32)/rows, ww=(w-24)/cols-14, wh=(h-32)/rows-16;
         x.fillStyle= lit? '#ffecb3' : '#274156';
-        x.fillRect(12+c*(w-24)/cols, 16+r*(h-32)/rows, (w-24)/cols-14, (h-32)/rows-16);
-        x.strokeStyle='rgba(0,0,0,0.25)'; x.strokeRect(12+c*(w-24)/cols,16+r*(h-32)/rows,(w-24)/cols-14,(h-32)/rows-16);
+        x.fillRect(wx,wy,ww,wh);
+        if(lit){ ectx.fillStyle='#ffc978'; ectx.fillRect(wx,wy,ww,wh); }
+        x.strokeStyle='rgba(0,0,0,0.25)'; x.strokeRect(wx,wy,ww,wh);
       }
     },1,1);
+    const emis=new THREE.CanvasTexture(ec); emis.colorSpace=THREE.SRGBColorSpace;
+    emis.wrapS=emis.wrapT=THREE.RepeatWrapping;
+    return {map, emis};
   });
+  const facadeMats=[]; // materiais de predio p/ acender janelas no ciclo noite (update)
 
   // ---- chão base
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD*2+700, WORLD*2+700), new THREE.MeshStandardMaterial({map:grassTex, roughness:1}));
@@ -89,7 +125,7 @@ export function createWorld(renderer){
   function roadStrip(w,l,x,z,alongZ,tex){
     const sw = new THREE.Mesh(new THREE.PlaneGeometry(w+5,l), sidewalkMat);
     sw.rotation.x=-Math.PI/2; sw.position.set(x,0.015,z); if(!alongZ) sw.rotation.z=Math.PI/2; sw.receiveShadow=true; scene.add(sw);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w,l), new THREE.MeshStandardMaterial({map:tex, roughness:0.9}));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w,l), tex===roadTexH?roadMatH:roadMatV);
     m.rotation.x=-Math.PI/2; m.position.set(x,0.04,z); if(!alongZ) m.rotation.z=Math.PI/2; m.receiveShadow=true; scene.add(m);
   }
   ROAD_XS.forEach(x=> roadStrip(18, WORLD*2, x, 0, true, roadTex));
@@ -170,6 +206,7 @@ export function createWorld(renderer){
   const arm3=new THREE.Mesh(new THREE.PlaneGeometry(27,WORLD*2+80), new THREE.MeshStandardMaterial({map:hwTex,roughness:0.9}));
   arm3.rotation.x=-Math.PI/2; arm3.rotation.z=Math.PI/2; arm3.position.set(0,0.045,-HIGHWAY); arm3.receiveShadow=true; scene.add(arm3);
   const arm4=arm3.clone(); arm4.position.z=HIGHWAY; scene.add(arm4);
+  wetMats.push(arm.material, arm3.material); // Fase 1: rodovia tambem molha na chuva
   // guard-rails da rodovia (visual)
   const railMat=new THREE.MeshStandardMaterial({color:0xb0bec5,roughness:0.4,metalness:0.7});
   [-HIGHWAY-15,-HIGHWAY+15,HIGHWAY-15,HIGHWAY+15].forEach(x=>{
@@ -251,7 +288,9 @@ export function createWorld(renderer){
   // ---- quarteirões / prédios / casas
   const roofMat=new THREE.MeshStandardMaterial({color:0x795548,roughness:0.9});
   function building(x,z,w,d,h,texIdx,roofColor){
-    const mat=new THREE.MeshStandardMaterial({map:facadeTexs[texIdx%facadeTexs.length],roughness:0.85});
+    const ft=facadeTexs[texIdx%facadeTexs.length];
+    const mat=new THREE.MeshStandardMaterial({map:ft.map, emissiveMap:ft.emis, emissive:new THREE.Color(0xffc380), emissiveIntensity:0, roughness:0.85});
+    facadeMats.push(mat);
     const geo=new THREE.BoxGeometry(w,h,d);
     // escala o UV pelo tamanho do prédio para as janelas não esticarem
     const uv=geo.attributes.uv;
@@ -311,7 +350,9 @@ export function createWorld(renderer){
     const info = poiKindInfo[p.kind]||['LOCAL','#37474f'];
     const bx=p.x+24, bz=p.z+24;
     if(p.kind==='aeroporto'){
-      const tower=new THREE.Mesh(new THREE.BoxGeometry(10,26,10), new THREE.MeshStandardMaterial({map:facadeTexs[0],roughness:0.8}));
+      const towerMat=new THREE.MeshStandardMaterial({map:facadeTexs[0].map, emissiveMap:facadeTexs[0].emis, emissive:new THREE.Color(0xffc380), emissiveIntensity:0, roughness:0.8});
+      facadeMats.push(towerMat);
+      const tower=new THREE.Mesh(new THREE.BoxGeometry(10,26,10), towerMat);
       tower.position.set(p.x+70,13,p.z-70); tower.castShadow=true; scene.add(tower); colliders.push({x:p.x+70,z:p.z-70,hw:5.5,hd:5.5});
       const cab=new THREE.Mesh(new THREE.BoxGeometry(13,3,13), new THREE.MeshStandardMaterial({color:0x10202e,roughness:0.2,metalness:0.6}));
       cab.position.set(p.x+70,27.5,p.z-70); scene.add(cab);
@@ -427,6 +468,7 @@ export function createWorld(renderer){
   }
   // postes de luz nas vias
   const lampPoleMat=new THREE.MeshStandardMaterial({color:0x455a64,roughness:0.6,metalness:0.5});
+  const lampPositions=[]; // Fase 1: posicoes p/ o pool de luzes reais
   for(let i=0;i<110;i++){
     const vertical = rnd()>0.5;
     const line = ROAD_XS[rnd()*ROAD_XS.length|0];
@@ -435,7 +477,13 @@ export function createWorld(renderer){
     const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.14,6,6),lampPoleMat); pole.position.set(x,3,z); scene.add(pole);
     const hm=new THREE.MeshStandardMaterial({color:0xfff59d,emissive:0xffee88,emissiveIntensity:0});
     const head=new THREE.Mesh(new THREE.SphereGeometry(0.24,8,8),hm); head.position.set(x,6.05,z); scene.add(head); lampHeads.push(hm);
+    lampPositions.push({x,z});
   }
+  // Fase 1: pool de PointLights reais reciclados nos postes mais perto (0/4/8 por qualidade via setLampPool)
+  const lampPool=[];
+  for(let i=0;i<8;i++){ const pl=new THREE.PointLight(0xffd9a0,0,42,2); pl.visible=false; scene.add(pl); lampPool.push(pl); }
+  let lampPoolActive=8, lampTimer=0;
+  function setLampPool(n){ lampPoolActive=Math.max(0,Math.min(8, n|0)); }
 
   // ---- interior de casa (teleporte) em área isolada (900,900): quarto, sala, cozinha, banheiro, garagem ----
   const interior = new THREE.Group();
@@ -548,6 +596,8 @@ export function createWorld(renderer){
     if(c>=13 && c<22) return 'green'; if(c>=22) return 'yellow'; return 'red';
   }
 
+  let wetF=0; // Fase 1: 0 seco -> 1 molhado (suavizado no update, em tempo real)
+  let wetLastNow=0, lampLastNow=0;
   const skyDay=new THREE.Color(0x87bfe8), skyNight=new THREE.Color(0x0b1026), skyDusk=new THREE.Color(0xf2a65a), skyRain=new THREE.Color(0x6f7f8c);
   const sunColDay=new THREE.Color(0xfff2cc), sunColLow=new THREE.Color(0xff9e57);
 
@@ -580,6 +630,32 @@ export function createWorld(renderer){
     hemi.intensity = 0.25 + dayF*0.75*(weather==='sol'?1:0.7);
     const lampOn = night>0.25 || weather==='tempestade';
     lampHeads.forEach(m=>{ m.emissiveIntensity = lampOn?2.2:0; });
+    // Fase 1: sol no ceu (uniform), janelas acesas, asfalto molhado, pool de luzes de poste
+    skyUniforms.sunDir.value.set(sx,sy,-80).normalize();
+    skyUniforms.sunColor.value.copy(sun.color).multiplyScalar(clamp(dayF,0,1));
+    const winGlow = clamp(night*1.4 - (weather==='chuva'||weather==='tempestade'?0.15:0), 0, 1) * (lampOn?1:0);
+    facadeMats.forEach(m=>{ m.emissiveIntensity = winGlow*1.15; });
+    const wetTarget = (weather==='chuva'||weather==='tempestade')?1:0;
+    const nowMs=performance.now(); const rdt=wetLastNow?Math.min((nowMs-wetLastNow)/1000,1):0; wetLastNow=nowMs;
+    wetF += (wetTarget-wetF)*Math.min(1, rdt*0.7);
+    if(wetF>0.001 || wetTarget>0){
+      wetMats.forEach(m=>{
+        m.roughness = 0.9 - wetF*0.68;
+        m.envMapIntensity = 0.45 + wetF*1.15;
+        const g = 1 - wetF*0.38;
+        m.color.setRGB(g,g,g);
+      });
+    }
+    if(nowMs-lampLastNow>400){
+      lampLastNow=nowMs;
+      const near=[...lampPositions].sort((a,b)=>((a.x-px)**2+(a.z-pz)**2)-((b.x-px)**2+(b.z-pz)**2));
+      lampPool.forEach((pl,i)=>{
+        const on = lampOn && i<lampPoolActive && near[i];
+        pl.visible = !!on;
+        if(on) pl.position.set(near[i].x, 6.0, near[i].z);
+      });
+    }
+    lampPool.forEach((pl,i)=>{ pl.intensity = (pl.visible? 1:0) * (lampOn? Math.max(0.15,night)*60 : 0); });
     clouds.children.forEach(c=>{ c.position.x += dt*1.6; if(c.position.x>900) c.position.x=-900; });
     cloudMat.opacity = weather==='sol'?0.7:0.95; cloudMat.color.set(weather==='sol'?0xffffff:0x9aa3ab);
     // chuva
@@ -612,7 +688,7 @@ export function createWorld(renderer){
   }
 
   return { scene, camera, sun, hemi, colliders, poiSigns, trafficLights, markers, rain, interior, interiorColliders, sketchfabRoads,
-    lightState, update, lampHeads,
+    lightState, update, lampHeads, setLampPool, lampPool, wetMats, facadeMats, lampPositions,
     isNearIntersection(x,z){ return ROAD_XS.some(r=>Math.abs(x-r)<13) && ROAD_XS.some(r=>Math.abs(z-r)<13); },
     nearestIntersection(x,z){
       let best=null,bd=1e9;

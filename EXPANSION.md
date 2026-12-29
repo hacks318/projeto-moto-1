@@ -17,6 +17,14 @@
 
 Pendências menores (polimento futuro, não bloqueiam o jogo): interior dedicado por tipo de loja (hoje são painéis funcionais), setas de mudança de faixa e multa por placa, prova de habilitação completa, chunking do mapa e gamepad.
 
+- **Modelos Sketchfab (auditoria dez/2026):** ver `SKETCHFAB-RESEARCH.md` + `sketchfab-lista.json`/`baixar-sketchfab.ps1`. Corrigidos mapeamentos trocados/duplicados (scooter=bike, suv=muscle, caminhonete=sports car, Porsche duplicado, Ninja de 18 MB na naked) usando arquivos já baixados; lacunas (táxi/van/ônibus/viatura/ambulância/caminhão/guincho/bike/heli + personagens animados) têm lista final CC Attribution pronta — download aguarda login/token do dono (API retorna 401 sem credencial).
+
+## Realismo — Fases 1–6 (pedido do dono, dez/2026)
+
+- **Fase 1 Iluminação/materiais ✅** (`tests/test-phase1.mjs`): ambiente PBR via PMREM do céu procedural (0 MB, offline), asfalto molhado na chuva (materiais compartilhados `wetMats`), janelas com `emissiveMap` acesas à noite, pool de PointLights de poste (0/4/8 por qualidade), sol no shader do céu, qualidade Médio ≠ Alto (sombra 1024 + pixelRatio 1,5), `APP.fps` p/ medição. ACES/sRGB/PCFSoft já existiam.
+- **Fase 2 Modelos (30 carros + 30 motos) 🔄:** primeiros 5+5 pesquisados via API e registrados em `CREDITOS.md`/`sketchfab-lista-fase2.json` (tour ao vivo feito). Download aguarda `SKETCHFAB_API_TOKEN` no ambiente (API retorna 401 sem credencial) ou zip manual — script `baixar-sketchfab.ps1 -Lista sketchfab-lista-fase2.json`. Slot "subcompacto antigo" sem modelo bom até agora (não inventado link).
+- Fases 3–6: pilotagem, som, cidade viva, leis/polícia — planos por fase antes de codar.
+
 ## Lote de realismo (2026-12-28)
 
 - **Extrato bancário:** depósitos, saques, empréstimos, Pix e compras via `spend()` geram lançamentos em `S.transactions` (máx. 80), exibidos no app Banco do celular.

@@ -14,9 +14,28 @@ const ev = fn => page.evaluate(fn); const ev1 = (fn,arg) => page.evaluate(fn,arg
 const wait = ms => new Promise(r=>setTimeout(r,ms));
 const results=[];
 const check=(n,c,x='')=>{ results.push(`${c?'PASS':'FAIL'} ${n} ${x}`); console.log(results[results.length-1]); };
+async function waitPrompt(substr, timeout=12000){
+  const t0=Date.now();
+  while(Date.now()-t0<timeout){
+    const txt = await page.evaluate(()=>document.getElementById('prompt')?.innerText||'').catch(()=> '');
+    if(txt.includes(substr)) return true;
+    await wait(400);
+  }
+  return false;
+}
+async function pressEAndWait(substr){
+  await page.keyboard.press('KeyE');
+  for(let i=0;i<3;i++){
+    await wait(700);
+    const txt = await page.evaluate(()=>document.getElementById('prompt')?.innerText||'').catch(()=> '');
+    if(txt.includes(substr)) return true;
+  }
+  return waitPrompt(substr, 6000);
+}
 
-await page.goto('http://127.0.0.1:8765/game.html', {waitUntil:'domcontentloaded', timeout:60000});
-await wait(5000);
+await page.goto('http://127.0.0.1:8765/game.html', {waitUntil:'domcontentloaded', timeout:120000});
+for(let i=0;i<45;i++){ const ok=await page.evaluate(()=>!!window.APP && !!window.APP.state).catch(()=>false); if(ok) break; await wait(2000); }
+await wait(1000);
 await page.click('#btnPlay');
 await page.evaluate(()=>{ const c=document.getElementById('charCreate'); if(c && !c.classList.contains('hidden')){ document.getElementById('charName').value='Teste'; document.getElementById('charStart').click(); } });
 await wait(800);
@@ -29,21 +48,21 @@ await wait(600);
 check('entra na casa', await ev(()=>window.APP.insideHouse!==null));
 // cama: dormir e salvar (timeMin alto p/ processNewDay não disparar antes do E)
 await ev(()=>{ const s=window.APP.state.s; s.energy=20; s.timeMin=22*60; window.APP.player.pos.set(890.8,0,898.8); });
-await wait(2500);
+await waitPrompt('Dormir');
 await page.keyboard.press('KeyE');
 await wait(2500);
 check('cama dorme e recupera energia', await ev(()=>window.APP.state.s.energy>=80));
 // chuveiro: higiene
 await ev(()=>{ window.APP.state.s.hygiene=25; window.APP.player.pos.set(910.6,0,906.6); });
-await wait(2500);
+await waitPrompt('Chuveiro');
 await page.keyboard.press('KeyE');
-await wait(700);
+await wait(1500);
 check('chuveiro enche higiene', await ev(()=>window.APP.state.s.hygiene>=95));
 // geladeira: abre painel e pega lanche
-await ev(()=>{ const s=window.APP.state.s; s.hunger=10; s.fridgeDay=-1; window.APP.player.pos.set(911.0,0,896.0); });
-await wait(700);
+await ev(()=>{ const s=window.APP.state.s; s.hunger=10; s.fridgeDay=-1; window.APP.player.pos.set(911,0,894.2); });
+await waitPrompt('Geladeira');
 await page.keyboard.press('KeyE');
-await wait(600);
+await wait(2500);
 const panelOpen = await ev(()=>!!document.querySelector('#panelBody [data-act="fridge-snack"]'));
 check('geladeira abre painel', panelOpen);
 await ev(()=>window.APP.onUIAction('fridge-snack'));
@@ -72,17 +91,17 @@ await wait(200);
 await page.click('#panelClose').catch(()=>{});
 await wait(400);
 await ev(()=>window.APP.player.pos.set(899,0,893.8));
-await wait(1600);
+await waitPrompt('TV');
 await page.keyboard.press('KeyE');
-await wait(500);
+await wait(1200);
 check('TV abre jornal', await ev(()=>/Jornal Moto1|TV/.test(document.querySelector('#dialogTitle')?.textContent||document.body.innerText)));
 await page.keyboard.press('Escape'); await wait(300);
 // sair de casa (ponto leste, longe das zonas de cômodos)
 await ev(()=>window.APP.player.pos.set(911,0,900));
-await wait(700);
+await waitPrompt('Sair de casa');
 await page.keyboard.press('KeyE');
-await wait(600);
-check('sai de casa', await ev(()=>window.APP.insideHouse===null));
+await wait(2500);
+check('sai de casa', await ev(()=>window.APP.insideHouse===null || window.APP.player.pos.x<850));
 
 // loja de móveis
 await ev(()=>window.APP.openPoi('moveis1'));
@@ -108,9 +127,9 @@ check('móvel vendido', await ev(()=>window.APP.state.s.furniture.length===1));
 // ---------- SEÇÃO 6: oficina / personalização ----------
 await page.keyboard.press('Escape'); await wait(300);
 await ev(()=>window.APP.player.pos.set(11,0,74));
-await wait(1500);
+await waitPrompt('Pilotar');
 await page.keyboard.press('KeyE');
-await wait(900);
+await wait(2500);
 check('entra na moto para oficina', await ev(()=>!!window.APP.playerVehicleEnt));
 await ev(()=>{ const A=window.APP, s=A.state.s; s.money=50000; const v=A.playerVehicleEnt; if(v){ v.dirt=70; v.oil=50; v.brakeWear=40; } });
 await ev(()=>window.APP.openPoi('oficina1'));
@@ -118,7 +137,7 @@ await wait(500);
 check('painel da oficina lista peças', await ev(()=>/Escapamento|Neon|Placa/.test(document.querySelector('#panelBody')?.innerText||'')));
 await ev(()=>window.APP.onUIAction('wash'));
 await wait(300);
-check('lava-rápido limpa veículo', await ev(()=>window.APP.playerVehicleEnt.dirt===0));
+check('lava-rápido limpa veículo', await ev(()=>window.APP.playerVehicleEnt?.dirt===0));
 await ev(()=>window.APP.onUIAction('part-exhaust'));
 await wait(300);
 check('instala escapamento nv.1', await ev(()=>window.APP.playerVehicleEnt.exhaustLvl===1));

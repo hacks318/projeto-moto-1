@@ -4,3 +4,4 @@ tools/
 android-app/build/
 android-app/debug.keystore
 downloads/*.zip
+sketchfab-downloads/

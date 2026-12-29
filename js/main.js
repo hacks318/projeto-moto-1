@@ -41,6 +41,25 @@ $('gameCanvas').appendChild(renderer.domElement);
 
 const world=createWorld(renderer);
 const {scene,camera}=world;
+// Fase 1: qualidade Baixo/Medio/Alto com diferenca real (sombra, pixelRatio, luzes de poste)
+function applyQuality(v){
+  S.settings.quality=v;
+  const sun=world.sun;
+  if(v==='baixa'){
+    renderer.shadowMap.enabled=false;
+    renderer.setPixelRatio(1);
+    world.setLampPool(0);
+  } else {
+    renderer.shadowMap.enabled=true;
+    const s=v==='media'?1024:2048;
+    if(sun.shadow.mapSize.x!==s){ sun.shadow.mapSize.set(s,s); if(sun.shadow.map){ sun.shadow.map.dispose(); sun.shadow.map=null; } }
+    renderer.setPixelRatio(v==='media'?Math.min(devicePixelRatio,1.5):Math.min(devicePixelRatio,2));
+    world.setLampPool(v==='media'?4:8);
+  }
+  scene.traverse(o=>{ if(o.material) o.material.needsUpdate=true; });
+}
+applyQuality(S.settings.quality||'alta');
+scene.traverse(o=>{ const m=o.material; if(m && 'envMapIntensity' in m) m.envMapIntensity=0.45; }); // Fase 1: ambiente suave no mundo procedural (GLB usa 0.65 no loader)
 const audio=new AudioEngine();
 
 // ---------- jogador ----------
@@ -106,9 +125,10 @@ function dressRealPerson(m){
 (async()=>{ try{
   const spots=[[64,-366],[-54,-126],[8,126],[-64,138],[250,-54],[366,66],[-34,644],[254,314],[134,-54],[-250,-126],[58,374],[-486,-246]];
   for(let i=0;i<spots.length;i++){
-    const url=i%3===0? 'assets/sketchfab/models/personagem-ef743f/scene.gltf' : 'assets/sketchfab/models/personagem-real-394c10/scene.gltf';
+    // personagens Sketchfab parados nas calçadas: os dois leves (11-13 KB). O real-394c10 (24 MB)
+    // foi trocado pelo f035ea (ja baixado e ate entao sem uso) — mesma funcao, fracao do peso.
+    const url=i%3===0? 'assets/sketchfab/models/personagem-ef743f/scene.gltf' : 'assets/sketchfab/models/personagem-f035ea/scene.gltf';
     const m=await loadGLBModel(url,1.75,1.75);
-    if(url.includes('personagem-real')) dressRealPerson(m);
     m.position.set(spots[i][0],0,spots[i][1]); m.rotation.y=rand(0,Math.PI*2);
     m.userData.baseRot=m.rotation.y;
     m.traverse(o=>{ if(o.isMesh) o.castShadow=true; });
@@ -1077,11 +1097,16 @@ async function applyGLBModel(ent){
   if(!cfg || ent._glbApplied) return;
   ent._glbApplied = true;
   try{
-    const wrap = await loadGLBModel(cfg.url, ent.spec.len);
+    const wrap = await loadGLBModel(cfg.url, cfg.len||ent.spec.len);
     wrap.rotation.y = cfg.rotY||0;
     const drv = ent.driverMesh, drvVis = drv ? drv.visible : false;
     ent.mesh.clear();
     ent.mesh.add(wrap);
+    if(ent.model==='viatura'){
+      // luzes de policia sobre o GLB (o procedural tinha lightbarR/B, o modelo nao)
+      const mk=(x,color)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(0.55,0.16,0.28), new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:2})); m.position.set(x,1.78,0.1); m.name='lightbar'; ent.mesh.add(m); return m.material; };
+      ent.lightbars=[mk(-0.3,0xff1744), mk(0.3,0x2979ff)];
+    }
     if(drv){ ent.mesh.add(drv); drv.visible = drvVis; }
     ent.smoke = null;
     ent.glbWheels = wrap.userData.wheels || [];
@@ -1359,7 +1384,8 @@ let quest=null;
 let pixAmount=100;
 Object.defineProperty(window,'__noop',{value:1});
 const APP={
-  state, player, audio, world,
+  state, player, audio, world, renderer,
+  get fps(){ return fpsNow; },
   get playerVehicleEnt(){ return playerEnt; },
   get quest(){ return quest; },
   get questMarker(){ return quest? quest.marker : null; },
@@ -1398,7 +1424,7 @@ let gpsTarget=null;
 window.APP=APP; // acesso para testes/debug e integrações
 function applySetting(k,v){
   if(k==='volume'){ S.settings.volume=clamp(parseInt(v)/100,0,1); if(audio.master) audio.master.gain.value=S.settings.volume; }
-  if(k==='quality'){ S.settings.quality=v; renderer.shadowMap.enabled=v!=='baixa'; renderer.setPixelRatio(v==='baixa'?1:Math.min(devicePixelRatio,2)); scene.traverse(o=>{ if(o.material) o.material.needsUpdate=true; }); }
+  if(k==='quality'){ applyQuality(v); }
   if(k==='weather'){ if(v==='auto'){ weatherLock=false; notify('🌤️ Clima automático ligado'); } else { weatherLock=true; S.weather=v; notify('🌦️ Clima definido: '+v); } }
   if(k==='gearmode'){ S.settings.gearMode = v==='manual'?'manual':'auto'; notify('⚙️ Marchas: '+(S.settings.gearMode==='manual'?'MANUAL — . sobe, , desce, X embreagem':'AUTOMÁTICO')); }
   if(k==='traction'){ S.settings.traction = v==='true'; notify('🛞 Controle de tração '+(S.settings.traction?'ligado':'desligado')); }
@@ -2447,7 +2473,7 @@ function handleAction(act,arg,el){
       UI.showDialog('🧾 Extrato do expediente', resumo, [{label:'Ver app Trabalho', act:'work-open-app', primary:true},{label:'Fechar', act:'dialog-close'}]);
       state.save(); break; }
     case 'work-open-app': UI.hideDialog(); UI.openPhone('trabalho'); break;
-    case 'newgame-confirm': state.reset(); location.reload(); break;
+    case 'newgame-confirm': state.resetAllSlots(); location.reload(); break;
     case 'furn-buy': {
       const cat=FURNITURE_CATALOG.find(c=>c.id===a); if(!cat) break;
       const slot=freeFurnSlot(); if(slot<0){ notify('🛋️ Sem espaço livre na casa para mais um móvel. Venda ou mova algum.','bad'); break; }
@@ -2532,8 +2558,8 @@ function handleAction(act,arg,el){
       UI.showDialog('🍿 Cine MotoCity',`Você assistiu “${a}” e saiu renovado(a) da sessão.`,[{label:'👍 Bom filme!',act:'dialog-close',primary:true}]);
       audio.cash(); refreshPanel(); state.save(); break; }
     case 'save-now': state.save(); notify('💾 Jogo salvo!','good'); break;
-    case 'reset-save': UI.showDialog('Apagar salvamento?','Isso apaga dinheiro, veículos, casas e progresso. Tem certeza?',[{label:'Apagar tudo',act:'reset-confirm',primary:true},{label:'Cancelar',act:'dialog-close'}]); break;
-    case 'reset-confirm': state.reset(); localStorage.removeItem('projetoMoto1SaveV1'); location.reload(); break;
+    case 'reset-save': UI.showDialog('Apagar salvamento?','Isso apaga dinheiro, veículos, casas e progresso de TODOS os slots. Tem certeza?',[{label:'Apagar tudo',act:'reset-confirm',primary:true},{label:'Cancelar',act:'dialog-close'}]); break;
+    case 'reset-confirm': state.resetAllSlots(); location.reload(); break;
     case 'help-open': $('helpOverlay').classList.remove('hidden'); break;
   }
   UI.updateHUD();
@@ -2916,7 +2942,8 @@ $('btnHow').addEventListener('click',()=>$('helpOverlay').classList.remove('hidd
 $('btnResume').addEventListener('click',()=>togglePause(false));
 $('btnSavePause').addEventListener('click',()=>{ syncOwned(); state.save(); notify('💾 Salvo!','good'); });
 $('btnHelpPause').addEventListener('click',()=>$('helpOverlay').classList.remove('hidden'));
-$('btnResetPause').addEventListener('click',()=>{ UI.showDialog('Apagar salvamento?','Progresso apagado para sempre.',[{label:'Apagar tudo',act:'reset-confirm',primary:true},{label:'Cancelar',act:'dialog-close'}]); });
+$('btnResetPause').addEventListener('click',()=>{ UI.showDialog('Apagar salvamento?','Progresso de TODOS os slots apagado para sempre.',[{label:'Apagar tudo',act:'reset-confirm',primary:true},{label:'Cancelar',act:'dialog-close'}]); });
+$('btnResetAllSlots')?.addEventListener('click',()=>{ UI.showDialog('🗑️ Resetar todos os slots?','Isso apaga Slot 1, Slot 2, Slot 3 e o save antigo — dinheiro, veículos, casas e progresso. Não dá para desfazer.',[{label:'Apagar tudo do zero',act:'reset-confirm',primary:true},{label:'Cancelar',act:'dialog-close'}]); });
 function startGame(cont){
   audio.init(S.settings.volume);
   playing=true; paused=false;
@@ -2943,10 +2970,13 @@ if(hadSave){
 // ---------- loop principal ----------
 const clock=new THREE.Clock();
 let saveTimer=0, hudTimer=0, minimapTimer=0;
+let fpsNow=0, fpsFrames=0, fpsLast=performance.now(); // Fase 1: medicao p/ testes e p/ o dono (APP.fps)
 const wetTemp={};
 function loop(){
   requestAnimationFrame(loop);
   const dt=Math.min(clock.getDelta(),0.05);
+  fpsFrames++;
+  { const now=performance.now(); if(now-fpsLast>=500){ fpsNow=Math.round(fpsFrames*1000/(now-fpsLast)); fpsFrames=0; fpsLast=now; } }
   elapsed+=dt;
   const tSec=elapsed;
   // mundo sempre vivo (menu também)
