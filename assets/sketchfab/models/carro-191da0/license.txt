@@ -1,0 +1,11 @@
+Model Information:
+* title:	Prop_Stationwagon_01_Repaired
+* source:	https://sketchfab.com/3d-models/prop-stationwagon-01-repaired-191da06f3b784d009fed92a926cbce1d
+* author:	sakit.jawa (https://sketchfab.com/sakit.jawa)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Prop_Stationwagon_01_Repaired" (https://sketchfab.com/3d-models/prop-stationwagon-01-repaired-191da06f3b784d009fed92a926cbce1d) by sakit.jawa (https://sketchfab.com/sakit.jawa) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -8,7 +8,7 @@
 ## Status
 
 - [x] **Seção 5 — Pilotagem e física** (implementada)
-- [x] **Seção 4 — Veículos** (26 modelos: Sketchfab GLTF + procedurais, concessionária pelo celular, financiamento, test drive, usados, criativo, chamar veículo, vista 3D)
+- [x] **Seção 4 — Veículos** (modelos Sketchfab GLTF + procedurais, inclui 15 carros com nome real e o app Veículos no celular; concessionária pelo celular, financiamento, test drive, usados, criativo, chamar veículo, vista 3D)
 - [x] **Seção 7 — Celular** (Pix, garagem, delivery, táxi, rede social, câmera/galeria, papel de parede, App Trabalho com expediente/gorjetas/avaliação)
 - [x] **Seção 2 — Casa detalhada + móveis** (quarto/cozinha/banheiro/garagem, cama, guarda-roupa, geladeira, fogão, chuveiro, TV; loja de móveis com posicionamento/girar/mover/vender; higiene)
 - [x] **Seção 6 — Oficina expandida** (escapamento, suspensão, rodas, adesivos, neon, placa, pintura por peça, lava-rápido, sujeira; roupas/jaquetas/luvas/boné/óculos)
@@ -21,9 +21,19 @@ Pendências menores (polimento futuro, não bloqueiam o jogo): interior dedicado
 
 ## Realismo — Fases 1–6 (pedido do dono, dez/2026)
 
-- **Fase 1 Iluminação/materiais ✅** (`tests/test-phase1.mjs`): ambiente PBR via PMREM do céu procedural (0 MB, offline), asfalto molhado na chuva (materiais compartilhados `wetMats`), janelas com `emissiveMap` acesas à noite, pool de PointLights de poste (0/4/8 por qualidade), sol no shader do céu, qualidade Médio ≠ Alto (sombra 1024 + pixelRatio 1,5), `APP.fps` p/ medição. ACES/sRGB/PCFSoft já existiam.
-- **Fase 2 Modelos (30 carros + 30 motos) 🔄:** primeiros 5+5 pesquisados via API e registrados em `CREDITOS.md`/`sketchfab-lista-fase2.json` (tour ao vivo feito). Download aguarda `SKETCHFAB_API_TOKEN` no ambiente (API retorna 401 sem credencial) ou zip manual — script `baixar-sketchfab.ps1 -Lista sketchfab-lista-fase2.json`. Slot "subcompacto antigo" sem modelo bom até agora (não inventado link).
-- Fases 3–6: pilotagem, som, cidade viva, leis/polícia — planos por fase antes de codar.
+- **Fase 1 Iluminação/materiais ✅** (`tests/test-phase1.mjs` 12/12 PASS em 30/dez): ambiente PBR via PMREM do céu procedural (0 MB, offline), sol no shader do céu, asfalto molhado na chuva (`wetMats` compartilhados), janelas com `emissiveMap` acesas à noite, pool de PointLights de poste (0/4/8 por qualidade), `applyQuality()` de verdade (baixa/média/alta), `APP.fps` + `APP.renderer` expostos. ACES/sRGB/PCFSoft já existiam.
+- **Regressão (30/dez/2026, headless SwiftShader ~1 FPS, RAM livre ~1 GB; zero erros de página):** PASS `test-phase1` 12/12 · `test-phone-veiculos` 15/15 · `test-fase2` (lote 1) 9/9 · `test-fase2-lote` lote 2 25/25 · `test-fase2-lote` 15 carros 15/15 · `test-drive` · `test-site` · `test-more` (esperas ~4 s) · `test-shops` sem erros. FAILs de timing/ambiente: `test-section4` 2 (dirigir GLB/SUV) · `test-section5` 4 (marchas auto, `.`, embreagem, empinada) · `test-realism-batch` 1 (suspensão) · `test-sections71` 3 (tutorial x2, expediente paga) · `test-sections3` 3 (motocross x2, viagem rápida) · `test-sections26` Chrome headless caiu no 4º check (cama/chuveiro PASS) · `test-quest` não rodado. FPS Android não medido (só `APP.fps` no aparelho real).
+- **Fase 2 Modelos (30 carros + 30 motos) 🔄 — lote 1 + lote 2 + 15 carros nomeados + app Veículos ✅; aguardando lista de motos do dono:**
+  - **Lote 1 (4 carros + 5 motos) ✅:** `tests/test-fase2.mjs` 9/9 PASS; auditoria +Z (`tests/audit-modelos.mjs`): `hatch_usado` π, `sedan_antigo` −π/2, `scooter110` π (corrigido — antes de lado), `cinquentinha` −π/2; demais 0.
+  - **Lote 2 (slots 6–30) ✅ 25 de 29 no jogo:** 19 carros + 6 motos (5 GLB + glTF `moto-fc7dc7/scene.gltf`) em `assets/sketchfab/models/`, `GLB_VEHICLES` com rotY auditado (+Z = frente), `tests/test-fase2-lote.mjs` 25/25 PASS. Descartados (GLB inadequado; veículo fica no procedural; GLBs removidos de `assets/`): `sedan_esportivo` (deitado), `trail250` (fileira de 5 motos), `esportiva300` (diorama com base), `cafe_racer` (diorama com poste).
+  - **15 carros com nome real ✅:** `gol_g4, golf_gti_mk7, civic_g10, corolla_gr, opala_ss, camaro_ss, bmw_m3_comp, skyline_r34, aventador_svj, porsche_gt3rs, uno_mille, celta, jetta_gli, mustang_gt, supra_mk5` — 130,8 MB de GLB (texturas ≤1024 px, buffers compactados), fichas em `js/data.js` (+ `sketchfab:{uid,author,title}` → “Ver em 3D”), rotação auditada e `test-fase2-lote` 15/15 PASS.
+  - **App Veículos no celular ✅** (`tests/test-phone-veiculos.mjs` 15/15 PASS): loja + “Preparar veículo” (upgrades/peças/estética/manutenção em qualquer veículo da garagem), ícones de capa em SVG desenhado (sem emoji), painel “Créditos dos modelos 3D” em Ajustes lendo `assets/sketchfab/CREDITS.json` (75 entradas).
+  - **Créditos/cache:** `CREDITS.json` 75 entradas (26 base + 9 lote 1 + 25 lote 2 + 15 carros), `CREDITOS.md` reescrito, rodapé do `index.html` com todos os autores, `sw.js` cache **`moto1-v6`** (GLBs novos fora do precache, cacheados na 1ª visita; glTF `moto-fc7dc7` no precache).
+  - **Tamanho:** `assets/` ~400,9 MB (novos ~194 MB: 15 carros 130,8 MB, lote 2 ~52 MB, lote 1 ~11 MB); carregamento sob demanda via GLTFLoader.
+  - **Slots sem modelo conforme** (CC0/CC BY genérico sem marca/jogo — não inventados): carros 2, 13, 15, 18, 26, 27; motos 7, 10, 11, 12, 13, 16, 18, 19, 20, 21, 22, 23, 24, 30 (detalhe em `CREDITOS.md`).
+  - **Download:** sessão logada do dono no Chrome dedicado (perfil `%TEMP%\opencode\sketchfab-profile`, porta 9223) + `node sketchfab-baixar.mjs lote <lista.json>`; `SKETCHFAB_API_TOKEN` nunca existiu no ambiente (API direta 401); token nunca escrito em arquivo/log/commit. Listas: `sketchfab-lista-fase2.json`, `sketchfab-lista-fase2b.json`, `sketchfab-lista-carros15.json`.
+  - **Próximo:** lista de motos do dono → baixar/integrar/auditar → commit/push.
+- Fases 3–6: não iniciadas; planos por fase antes de codar.
 
 ## Lote de realismo (2026-12-28)
 

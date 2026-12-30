@@ -1,0 +1,201 @@
+﻿<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Auditoria de modelos - Fase 2</title>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<style>
+  html,body{margin:0;padding:0;background:#e8eef4;font-family:Segoe UI,Arial,sans-serif;overflow:hidden}
+  #wrap{position:relative}
+  #cv{display:block}
+  #labels{position:absolute;left:0;top:0;pointer-events:none}
+  .lab{position:absolute;padding:3px 6px;font-size:11px;font-weight:700;color:#12202e;background:rgba(255,255,255,.82);border-radius:4px;line-height:1.25}
+  .lab small{font-weight:400;color:#3d5468}
+  .inset{position:absolute;border:1px solid #9fb2c4;pointer-events:none;border-radius:3px;background:transparent;box-sizing:border-box}
+  .insetTag{position:absolute;font-size:9px;font-weight:700;color:#274156;background:rgba(255,255,255,.85);padding:1px 4px;border-radius:3px}
+</style></head>
+<body><div id="wrap"><canvas id="cv"></canvas><div id="labels"></div></div>
+<script type="module">
+import * as THREE from '../vendor/three.module.js';
+import { loadGLBModel, GLB_VEHICLES } from '../js/models.js';
+import { VEHICLES } from '../js/data.js';
+
+const UQ = new URLSearchParams(location.search);
+const COLS = +(UQ.get('cols') || 2), CW = +(UQ.get('cw') || 540), CH = +(UQ.get('ch') || 340);
+const SW = Math.round(CW * 0.36), SH = Math.round(CH * 0.42), INSET = 6;
+const cv = document.getElementById('cv');
+const labels = document.getElementById('labels');
+const wrapEl = document.getElementById('wrap');
+let keysLen = 0;
+
+let renderer, envTex, ready = false;
+const results = [];
+window.__auditResults = results;
+window.__auditDone = false;
+window.__auditReady = false;
+
+function init(){
+  if(ready) return;
+  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: false, preserveDrawingBuffer: true });
+  r.setPixelRatio(1);
+  r.setScissorTest(true);
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = 1.15;
+  r.outputColorSpace = THREE.SRGBColorSpace;
+  renderer = r;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0xa9bdd0);
+  const addBox = (x, y, z, w, h, d, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color: c })); m.position.set(x, y, z); envScene.add(m); };
+  addBox(0, 8, 0, 14, 0.5, 14, 0xffffff);
+  addBox(-9, 3, 0, 0.5, 6, 12, 0xfff2dd);
+  addBox(9, 3, 0, 0.5, 6, 12, 0xddeaff);
+  addBox(0, 3, 9, 12, 6, 0.5, 0xe8f1ff);
+  envTex = pmrem.fromScene(envScene, 0.04).texture;
+  ready = true;
+}
+
+function countTris(obj) {
+  let n = 0;
+  obj.traverse(o => { if (o.isMesh && o.geometry) { const g = o.geometry; const c = g.index ? g.index.count : (g.attributes.position ? g.attributes.position.count : 0); n += c / 3; } });
+  return Math.round(n);
+}
+
+function addBoxTag(cls, x, y, w, h, text) {
+  const d = document.createElement('div');
+  d.className = cls;
+  if (w) { d.style.left = x + 'px'; d.style.top = y + 'px'; d.style.width = w + 'px'; d.style.height = h + 'px'; }
+  else { d.style.left = x + 'px'; d.style.top = y + 'px'; }
+  if (text) d.textContent = text;
+  labels.appendChild(d);
+  return d;
+}
+
+async function renderKey(key, idx, cols) {
+  const col = idx % cols, row = Math.floor(idx / cols);
+  const rows = Math.ceil(keysLen / cols);
+  const cellX = col * CW, cellY = (rows - (row + 1)) * CH; // GL: origem embaixo
+  const cfg = GLB_VEHICLES[key];
+  const spec = VEHICLES[key];
+  const lab = addBoxTag('lab', col * CW + 6, row * CH + 5);
+  // inset esquerdo: LADO (camera em +X, olhando -X) -> frente certa = ESQUERDA
+  addBoxTag('inset', col * CW + INSET, row * CH + CH - INSET - SH, SW, SH);
+  addBoxTag('insetTag', col * CW + INSET + 3, row * CH + CH - INSET - SH + 3, 0, 0, 'LADO (+X): frente certa a ESQUERDA');
+  // inset direito: FRENTE (camera em +Z, olhando -Z) -> deve ver a frente do carro
+  const fx = col * CW + CW - INSET - SW;
+  addBoxTag('inset', fx, row * CH + CH - INSET - SH, SW, SH);
+  addBoxTag('insetTag', fx + 3, row * CH + CH - INSET - SH + 3, 0, 0, 'VISTA DE +Z: deve ver a FRENTE');
+
+  try {
+    console.log('[audit] carregando ' + key);
+    if (!cfg) throw new Error('sem GLB_VEHICLES');
+    const wrap = await loadGLBModel(cfg.url.startsWith('assets/') ? '../' + cfg.url : cfg.url, cfg.len || spec.len);
+    console.log('[audit] renderizando ' + key);
+    wrap.rotation.y = cfg.rotY || 0;
+    wrap.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(wrap);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const tris = countTris(wrap);
+    const wheels = wrap.userData.wheels ? wrap.userData.wheels.length : -1;
+
+    const scene = new THREE.Scene();
+    scene.environment = envTex;
+    scene.background = new THREE.Color(0xe8eef4);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x556677, 1.0));
+    const dl = new THREE.DirectionalLight(0xffffff, 2.3); dl.position.set(4, 7, 6); scene.add(dl);
+    const dl2 = new THREE.DirectionalLight(0xcfe0ff, 0.9); dl2.position.set(-5, 4, -3); scene.add(dl2);
+    scene.add(wrap);
+
+    const L = Math.max(size.x, size.z);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(L * 1.35, 32),
+      new THREE.MeshStandardMaterial({ color: 0xc9d4de, roughness: 0.95 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(center.x, 0.002, center.z); scene.add(ground);
+    // tapetes no chao: +Z (frente do jogo) VERMELHO, -Z AZUL
+    const flat = (w, d, x, z, col) => {
+      const g = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: col }));
+      g.rotation.x = -Math.PI / 2; g.position.set(x, 0.004, z); scene.add(g); return g;
+    };
+    const patchR = flat(size.x * 1.9, size.z * 0.62, center.x, center.z + size.z * 0.81, 0xff3b30);
+    const patchB = flat(size.x * 1.9, size.z * 0.62, center.x, center.z - size.z * 0.81, 0x2f7bff);
+
+    // vista 3/4 (camera em +X,+Y,+Z); desloca o alvo na tela p/ carro ficar na metade de cima
+    const cam3 = new THREE.PerspectiveCamera(26, CW / CH, 0.01, 4000);
+    const r = size.length() / 2;
+    const dist = r / Math.sin(THREE.MathUtils.degToRad(13)) * 1.02;
+    const dir = new THREE.Vector3(0.78, 0.42, 1.0).normalize();
+    cam3.position.set(center.x + dir.x * dist, center.y + dir.y * dist, center.z + dir.z * dist);
+    cam3.lookAt(center.x, center.y, center.z);
+    cam3.setViewOffset(CW, CH, 0, -Math.round(CH * 0.16), CW, CH);
+
+    // lado: camera em +X
+    const camS = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 4000);
+    const hspanS = Math.max(size.z, size.x) * 1.16;
+    const vspanS = hspanS * SH / SW;
+    camS.left = -hspanS / 2; camS.right = hspanS / 2; camS.top = vspanS / 2; camS.bottom = -vspanS / 2;
+    const cyS = Math.max(center.y, vspanS * 0.28);
+    camS.position.set(center.x + size.x + 50, cyS, center.z);
+    camS.lookAt(center.x, cyS, center.z);
+
+    // frente: camera em +Z olhando -Z
+    const camF = new THREE.PerspectiveCamera(24, SW / SH, 0.01, 4000);
+    const rF = Math.max(size.x, size.y) / 2;
+    const distF = rF / Math.sin(THREE.MathUtils.degToRad(12)) * 1.05;
+    const cyF = Math.max(center.y, rF * 0.5);
+    camF.position.set(center.x, cyF, center.z + size.z + distF);
+    camF.lookAt(center.x, cyF, center.z);
+
+    renderer.setViewport(cellX, cellY, CW, CH);
+    renderer.setScissor(cellX, cellY, CW, CH);
+    renderer.render(scene, cam3);
+    scene.background = new THREE.Color(0xdbe5ee);
+    renderer.setViewport(cellX + INSET, cellY + INSET, SW, SH);
+    renderer.setScissor(cellX + INSET, cellY + INSET, SW, SH);
+    renderer.render(scene, camS);
+    renderer.setViewport(cellX + CW - INSET - SW, cellY + INSET, SW, SH);
+    renderer.setScissor(cellX + CW - INSET - SW, cellY + INSET, SW, SH);
+    renderer.render(scene, camF);
+    renderer.getContext().finish();
+
+    lab.innerHTML = `<b>${key}</b> <small>${spec.name} · rotY=${(cfg.rotY || 0).toFixed(2)} · ${tris.toLocaleString('pt-BR')} tris · tam=${size.x.toFixed(2)}x${size.y.toFixed(2)}x${size.z.toFixed(2)}</small>`;
+    results.push({ key, ok: true, rotY: cfg.rotY || 0, wheels, tris, size: [size.x, size.y, size.z] });
+    scene.remove(wrap); scene.remove(ground); ground.geometry.dispose(); ground.material.dispose();
+    for (const p of [patchR, patchB]) { scene.remove(p); p.geometry.dispose(); p.material.dispose(); }
+  } catch (e) {
+    console.log('[audit] FALHOU ' + key + ': ' + (e && e.message || e));
+    lab.innerHTML = `<b>${key}</b> <small style="color:#b00020">FALHOU: ${String(e && e.message || e).slice(0, 90)}</small>`;
+    renderer.setViewport(cellX, cellY, CW, CH);
+    renderer.setScissor(cellX, cellY, CW, CH);
+    renderer.setClearColor(0xffe0e0, 1);
+    renderer.clear();
+    renderer.setClearColor(0xe8eef4, 1);
+    results.push({ key, ok: false, error: String(e && e.message || e).slice(0, 200) });
+  }
+}
+
+window.__auditRun = async (keys, cols = COLS) => {
+  try {
+    init();
+    keysLen = keys.length;
+    const rows = Math.max(1, Math.ceil(keys.length / cols));
+    const W = CW * cols, H = CH * rows;
+    cv.width = W; cv.height = H; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    labels.style.width = W + 'px'; labels.style.height = H + 'px';
+    wrapEl.style.width = W + 'px'; wrapEl.style.height = H + 'px';
+    renderer.setSize(W, H, false);
+    labels.innerHTML = '';
+    // numero de colunas efetivo pode vir do runner
+    cols = cols || COLS;
+    for (let i = 0; i < keys.length; i++) {
+      await renderKey(keys[i], i, cols);
+      await new Promise(r => setTimeout(r, 0));
+    }
+    window.__auditW = W; window.__auditH = H;
+  } catch (e) {
+    console.log('[audit] ERRO GERAL: ' + (e && e.stack || e));
+    window.__auditError = String(e && e.stack || e);
+  } finally {
+    window.__auditDone = true;
+  }
+};
+window.__auditReady = true;
+</script>
+</body></html>

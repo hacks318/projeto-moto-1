@@ -1,5 +1,5 @@
 /* PROJETO MOTO 1 — service worker (PWA instalável) */
-const CACHE = 'moto1-v4';
+const CACHE = 'moto1-v6';
 const ASSETS = [
   './', './index.html', './game.html', './manifest.webmanifest', './icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/apple-touch-icon.png',
   './css/style.css',
@@ -32,6 +32,20 @@ const ASSETS = [
   './assets/sketchfab/models/carro-real-03af3f/scene.gltf','./assets/sketchfab/models/carro-real-03af3f/scene.bin',
   './assets/sketchfab/models/carro-real-08f7bb/scene.gltf','./assets/sketchfab/models/carro-real-08f7bb/scene.bin',
   './assets/sketchfab/models/personagem-real-394c10/scene.gltf','./assets/sketchfab/models/personagem-real-394c10/scene.bin',
+  // Fase 2 lote 1 (CC BY): 4 carros + 5 motos
+  './assets/sketchfab/models/carro-4aee79/scene.gltf','./assets/sketchfab/models/carro-4aee79/scene.bin',
+  './assets/sketchfab/models/carro-eae11a/scene.gltf','./assets/sketchfab/models/carro-eae11a/scene.bin',
+  './assets/sketchfab/models/carro-90bbca/scene.gltf','./assets/sketchfab/models/carro-90bbca/scene.bin',
+  './assets/sketchfab/models/carro-191da0/scene.gltf','./assets/sketchfab/models/carro-191da0/scene.bin',
+  './assets/sketchfab/models/moto-a6281b/scene.gltf','./assets/sketchfab/models/moto-a6281b/scene.bin',
+  './assets/sketchfab/models/moto-19a62f/scene.gltf','./assets/sketchfab/models/moto-19a62f/scene.bin',
+  './assets/sketchfab/models/moto-0de6dd/scene.gltf','./assets/sketchfab/models/moto-0de6dd/scene.bin',
+  './assets/sketchfab/models/moto-a7854d/scene.gltf','./assets/sketchfab/models/moto-a7854d/scene.bin',
+  './assets/sketchfab/models/moto-6c576c/scene.gltf','./assets/sketchfab/models/moto-6c576c/scene.bin',
+  // Fase 2 lote 2 + 15 carros nomeados: GLBs (.glb) grandes (~215 MB) — NAO entram no precache;
+  // sao baixados sob demanda ao escolher o veiculo e ficam no cache na 1a visita (handler de fetch abaixo).
+  // Unico glTF do lote 2 (precache leve):
+  './assets/sketchfab/models/moto-fc7dc7/scene.gltf','./assets/sketchfab/models/moto-fc7dc7/scene.bin',
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

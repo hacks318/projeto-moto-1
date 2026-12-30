@@ -2088,6 +2088,22 @@ function updateSuspectDriving(s,dt){
   if(s.damage>=60&&Math.abs(s.speed)<1){ /* parado aguardando prisão */ }
 }
 
+// Alvo das acoes de preparacao (upgrades, pecas, estetica, manutencao):
+//   "idDoVeiculo|resto"  -> app Veiculos do celular (qualquer veiculo da garagem)
+//   "resto" (ou vazio)   -> painel da oficina (veiculo atual)
+function tuneTarget(a){
+  if(typeof a==='string' && a.includes('|')){
+    const i=a.indexOf('|'); const vid=a.slice(0,i), rest=a.slice(i+1);
+    const v=ownedEnts.find(e=>e.id===vid); if(!v) return null;
+    return {v, arg:rest};
+  }
+  if(typeof a==='string'){ const own=ownedEnts.find(e=>e.id===a); if(own) return {v:own, arg:''}; }
+  return playerEnt? {v:playerEnt, arg:a===undefined||a===null?'':String(a)} : null;
+}
+function refreshTune(){
+  refreshPanel();
+  if(UI.phoneOpen()) UI.renderPhone(UI.currentPhoneApp?UI.currentPhoneApp():'veiculos');
+}
 // ---------- ações da UI ----------
 function handleAction(act,arg,el){
   const a=arg;
@@ -2230,39 +2246,40 @@ function handleAction(act,arg,el){
       v.fuel+=liters; notify(`⛽ +${liters.toFixed(1)}L por ${fmtBRL(cost)}`,'money'); audio.cash(); refreshPanel();
       syncOwned(); state.save(); break; }
     case 'repair': {
-      if(!playerEnt) break;
-      const cost=Math.max(120,Math.round(playerEnt.damage*16));
-      if(playerEnt.damage<1 && !playerEnt.tireFlat && (playerEnt.oil??100)>95 && (playerEnt.brakeWear??100)>95){ notify('🔧 Veículo já está inteiro!'); break; }
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      const cost=Math.max(120,Math.round(v.damage*16));
+      if(v.damage<1 && !v.tireFlat && (v.oil??100)>95 && (v.brakeWear??100)>95){ notify('🔧 Veículo já está inteiro!'); break; }
       if(!state.spend(cost)){ notify(`💸 Reparo custa ${fmtBRL(cost)}.`,'bad'); break; }
-      playerEnt.damage=0; playerEnt.oil=100; playerEnt.brakeWear=100; playerEnt.tireFlat=false;
-      if(playerEnt.smoke) playerEnt.smoke.visible=false;
-      notify(`🔧 ${playerEnt.spec.name} revisado por completo! (-${fmtBRL(cost)})`,'money'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      v.damage=0; v.oil=100; v.brakeWear=100; v.tireFlat=false;
+      if(v.smoke) v.smoke.visible=false;
+      notify(`🔧 ${v.spec.name} revisado por completo! (-${fmtBRL(cost)})`,'money'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'oil-change': {
-      if(!playerEnt) break;
-      if((playerEnt.oil??100)>95){ notify('🛢️ Óleo já está bom.'); break; }
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      if((v.oil??100)>95){ notify('🛢️ Óleo já está bom.'); break; }
       if(!state.spend(150)){ notify('💸 Troca de óleo custa R$ 150.','bad'); break; }
-      playerEnt.oil=100; notify('🛢️ Óleo trocado! (-R$ 150)','money'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      v.oil=100; notify('🛢️ Óleo trocado! (-R$ 150)','money'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'tire-fix': {
-      if(!playerEnt) break;
-      if(!playerEnt.tireFlat){ notify('🛞 Pneu está inteiro.'); break; }
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      if(!v.tireFlat){ notify('🛞 Pneu está inteiro.'); break; }
       if(!state.spend(220)){ notify('💸 Pneu novo custa R$ 220.','bad'); break; }
-      playerEnt.tireFlat=false; notify('🛞 Pneu novo instalado! (-R$ 220)','money'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      v.tireFlat=false; notify('🛞 Pneu novo instalado! (-R$ 220)','money'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'traction-toggle': {
       S.settings.traction = S.settings.traction===false;
       notify('🛞 Controle de tração '+(S.settings.traction?'LIGADO':'DESLIGADO')); state.save(); break; }
     case 'paint': {
-      if(!playerEnt) break;
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
       if(!state.spend(250)){ notify('💸 Pintura custa R$ 250.','bad'); break; }
-      const c=parseInt(a); const old=playerEnt.color; playerEnt.color=c;
-      playerEnt.mesh.traverse(o=>{ if(o.isMesh&&o.material.color&&o.material.color.getHex()===old) o.material.color.setHex(c); });
-      notify('🎨 Pintura nova! (-R$ 250)','good'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      const c=parseInt(t.arg); const old=v.color; v.color=c;
+      v.mesh.traverse(o=>{ if(o.isMesh&&o.material.color&&o.material.color.getHex()===old) o.material.color.setHex(c); });
+      notify('🎨 Pintura nova! (-R$ 250)','good'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'upgrade': {
-      if(!playerEnt) break;
-      const costs=[900,1800,3200]; const lvl=playerEnt.upgrades[a]||0;
+      const t=tuneTarget(a); if(!t) break; const v=t.v, k=t.arg;
+      v.upgrades=v.upgrades||{motor:0,freio:0,pneu:0};
+      const costs=[900,1800,3200]; const lvl=v.upgrades[k]||0;
       if(lvl>=3) break;
       if(!state.spend(costs[lvl])){ notify(`💸 Upgrade custa ${fmtBRL(costs[lvl])}.`,'bad'); break; }
-      playerEnt.upgrades[a]=lvl+1;
-      notify(`🔧 Upgrade ${a} nível ${lvl+1} instalado!`,'gold'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      v.upgrades[k]=lvl+1;
+      notify(`🔧 Upgrade ${k} nível ${lvl+1} instalado em ${v.spec.name}!`,'gold'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'buy-vehicle': {
       const spec=VEHICLES[a]; if(!spec) break;
       if(!state.spend(spec.price)){ notify(`💸 ${spec.name} custa ${fmtBRL(spec.price)} — trabalhe e junte!`,'bad'); break; }
@@ -2293,7 +2310,7 @@ function handleAction(act,arg,el){
       UI.showPanel('👀 '+spec.name,`
         <p>Vista 3D interativa (Sketchfab) — arraste para girar:</p>
         <iframe src="https://sketchfab.com/models/${sf.uid}/embed?autostart=1&preload=1" title="Modelo 3D ${sf.title}" width="100%" height="300" frameborder="0" allowfullscreen allow="autoplay; fullscreen; xr-spatial-tracking" style="border-radius:12px;background:#111"></iframe>
-        <p class="hint">Modelo “<b>${sf.title}</b>” por <b>${sf.author}</b> no Sketchfab (CC Attribution — ver créditos no rodapé do site do jogo). ${spec.desc}</p>
+        <p class="hint">Modelo “<b>${sf.title}</b>” por <b>${sf.author}</b> no Sketchfab (CC Attribution — lista completa no celular › Ajustes › Créditos dos modelos 3D). ${spec.desc}</p>
         <p><b>Ficha:</b> ${spec.top} km/h · tanque ${spec.tank}L · ${spec.seats} lugares · ${fmtBRL(spec.price)}</p>
         <div class="row wrap"><button class="btn primary" data-act="buy-vehicle" data-arg="${a}">Comprar</button><button class="btn" data-act="testdrive" data-arg="${a}">🧪 Test drive</button></div>`);
       break; }
@@ -2499,53 +2516,53 @@ function handleAction(act,arg,el){
       S.furniture.splice(idx,1); applyFurniture(); S.money+=val; audio.cash();
       notify(`🛋️ Móvel vendido por ${fmtBRL(val)}.`,'money'); refreshPanel(); state.save(); break; }
     case 'part-exhaust': {
-      if(!playerEnt) break;
-      const lvl=playerEnt.exhaustLvl||0; if(lvl>=2){ notify('🔩 Escapamento já é nível máximo.'); break; }
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      const lvl=v.exhaustLvl||0; if(lvl>=2){ notify('🔩 Escapamento já é nível máximo.'); break; }
       const cost=[700,1400][lvl];
       if(!state.spend(cost)){ notify(`💸 Escapamento nível ${lvl+1} custa ${fmtBRL(cost)}.`,'bad'); break; }
-      playerEnt.exhaustLvl=lvl+1; applyVehicleCosmetics(playerEnt);
-      notify(`🔩 Escapamento esportivo nível ${lvl+1} instalado! Ronco e torque maiores.`,'gold'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      v.exhaustLvl=lvl+1; applyVehicleCosmetics(v);
+      notify(`🔩 Escapamento esportivo nível ${lvl+1} instalado em ${v.spec.name}! Ronco e torque maiores.`,'gold'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'part-susp': {
-      if(!playerEnt) break;
-      const lvl=playerEnt.suspLvl||0; if(lvl>=2){ notify('🔩 Suspensão já é nível máximo.'); break; }
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      const lvl=v.suspLvl||0; if(lvl>=2){ notify('🔩 Suspensão já é nível máximo.'); break; }
       const cost=[800,1600][lvl];
       if(!state.spend(cost)){ notify(`💸 Suspensão nível ${lvl+1} custa ${fmtBRL(cost)}.`,'bad'); break; }
-      playerEnt.suspLvl=lvl+1;
-      notify(`🔩 Suspensão preparada nível ${lvl+1}: mais aderência nas curvas.`,'gold'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      v.suspLvl=lvl+1;
+      notify(`🔩 Suspensão preparada nível ${lvl+1} em ${v.spec.name}: mais aderência nas curvas.`,'gold'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'rim-color': {
-      if(!playerEnt) break;
-      let found=0; playerEnt.mesh.traverse(o=>{ if(o.name==='rim') found++; });
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      let found=0; v.mesh.traverse(o=>{ if(o.name==='rim') found++; });
       if(!found){ notify('🛞 As rodas deste modelo são integradas (GLB) e não aceitam pintura de roda — o visual vem do modelo 3D.','bad'); break; }
       if(!state.spend(200)){ notify('💸 Pintura de rodas custa R$ 200.','bad'); break; }
-      playerEnt.rimColor=parseInt(a); applyVehicleCosmetics(playerEnt);
-      notify('🛞 Rodas pintadas! (-R$ 200)','good'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      v.rimColor=parseInt(t.arg); applyVehicleCosmetics(v);
+      notify(`🛞 Rodas de ${v.spec.name} pintadas! (-R$ 200)`,'good'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'neon-set': {
-      if(!playerEnt) break;
-      const cost=playerEnt.neon?150:600;
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      const cost=v.neon?150:600;
       if(!state.spend(cost)){ notify(`💸 Neon custa ${fmtBRL(cost)}.`,'bad'); break; }
-      playerEnt.neon=parseInt(a); applyVehicleCosmetics(playerEnt);
-      notify('💜 Neon instalado! A cidade vai te ver chegando.','gold'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
-    case 'neon-off': if(playerEnt){ playerEnt.neon=0; applyVehicleCosmetics(playerEnt); notify('💡 Neon desligado.'); refreshPanel(); syncOwned(); state.save(); } break;
+      v.neon=parseInt(t.arg); applyVehicleCosmetics(v);
+      notify('💜 Neon instalado! A cidade vai te ver chegando.','gold'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
+    case 'neon-off': { const t=tuneTarget(a); if(t){ const v=t.v; v.neon=0; applyVehicleCosmetics(v); notify('💡 Neon desligado.'); refreshTune(); syncOwned(); state.save(); } } break;
     case 'decal-cycle': {
-      if(!playerEnt) break;
-      const cur=playerEnt.decal||0; const nxt=(cur+1)%3;
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      const cur=v.decal||0; const nxt=(cur+1)%3;
       if(nxt===1 && !state.spend(300)){ notify('💸 Adesivos custam R$ 300.','bad'); break; }
-      playerEnt.decal=nxt; applyVehicleCosmetics(playerEnt);
-      notify(nxt?`🏷️ Adesivos nível ${nxt} aplicados!`:'🏷️ Adesivos removidos.','good'); if(nxt===1)audio.cash();
-      refreshPanel(); syncOwned(); state.save(); break; }
+      v.decal=nxt; applyVehicleCosmetics(v);
+      notify(nxt?`🏷️ Adesivos nível ${nxt} aplicados em ${v.spec.name}!`:'🏷️ Adesivos removidos.','good'); if(nxt===1)audio.cash();
+      refreshTune(); syncOwned(); state.save(); break; }
     case 'plate-set': {
-      if(!playerEnt) break;
-      const inp=document.getElementById('plateInput');
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      const inp=el?.parentElement?.querySelector('input')||document.getElementById('plateInput');
       const txt=((inp?.value||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,7));
       if(txt.length<4){ notify('🔤 Placa precisa de 4 a 7 letras/números.','bad'); break; }
       if(!state.spend(100)){ notify('💸 Placa personalizada custa R$ 100.','bad'); break; }
-      playerEnt.plate=txt; applyVehicleCosmetics(playerEnt);
-      notify(`🔤 Placa <b>${txt}</b> instalada! (-R$ 100)`,'gold'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      v.plate=txt; applyVehicleCosmetics(v);
+      notify(`🔤 Placa <b>${txt}</b> instalada em ${v.spec.name}! (-R$ 100)`,'gold'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'wash': {
-      if(!playerEnt) break;
-      if((playerEnt.dirt||0)<5){ notify('🚿 O veículo já está limpo.'); break; }
+      const t=tuneTarget(a); if(!t) break; const v=t.v;
+      if((v.dirt||0)<5){ notify('🚿 O veículo já está limpo.'); break; }
       if(!state.spend(40)){ notify('💸 Lavagem custa R$ 40.','bad'); break; }
-      playerEnt.dirt=0; notify('🚿 Lavagem completa! Veículo brilhando. (-R$ 40)','good'); audio.cash(); refreshPanel(); syncOwned(); state.save(); break; }
+      v.dirt=0; notify('🚿 Lavagem completa! Veículo brilhando. (-R$ 40)','good'); audio.cash(); refreshTune(); syncOwned(); state.save(); break; }
     case 'gym-train': {
       if(!state.spend(25)){ notify('💸 Aula custa R$ 25.','bad'); break; }
       S.energy=clamp(S.energy+20,0,100); S.health=clamp(S.health+8,0,100); S.hunger=clamp(S.hunger-8,0,100); S.hygiene=clamp((S.hygiene??90)-12,0,100);
@@ -2561,6 +2578,15 @@ function handleAction(act,arg,el){
     case 'reset-save': UI.showDialog('Apagar salvamento?','Isso apaga dinheiro, veículos, casas e progresso de TODOS os slots. Tem certeza?',[{label:'Apagar tudo',act:'reset-confirm',primary:true},{label:'Cancelar',act:'dialog-close'}]); break;
     case 'reset-confirm': state.resetAllSlots(); location.reload(); break;
     case 'help-open': $('helpOverlay').classList.remove('hidden'); break;
+    case 'credits-open': {
+      UI.closePhone();
+      fetch('assets/sketchfab/CREDITS.json').then(r=>r.json()).then(list=>{
+        const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+        const by=re=>list.filter(e=>re.test(e.category||'')).sort((a,b)=>String(a.author).localeCompare(String(b.author)));
+        const sec=(t,arr)=>arr.length?`<div class="sect">${t} (${arr.length})</div>`+arr.map(e=>`<div class="row"><span>${esc(e.name)} — <b>${esc(e.author)}</b></span>${e.viewerUrl?`<a href="${esc(e.viewerUrl)}" target="_blank" rel="noopener" style="color:#42a5f5;font-size:12px">Sketchfab</a>`:''}</div>`).join(''):'';
+        UI.showPanel('🏆 Créditos dos modelos 3D', `<p class="hint">Modelos 3D do Sketchfab (CC Attribution) — ${list.length} modelos no total. Toque em “Sketchfab” para abrir a página do modelo.</p>${sec('Carros',by(/carro/))}${sec('Motos',by(/moto/))}${sec('Personagens',by(/personagem/))}${sec('Cenário',by(/chao/))}`);
+      }).catch(()=>notify('Não foi possível carregar os créditos.','bad'));
+      break; }
   }
   UI.updateHUD();
 }

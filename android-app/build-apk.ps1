@@ -130,8 +130,9 @@ foreach ($f in @("game.html","index.html","manifest.webmanifest","sw.js")) {
 }
 # remove lixo que nao deve ir pro APK
 Get-ChildItem -Recurse -Force $assetsGame -Include "*.map" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-# os .glb ZIP baixados do Sketchfab nao sao usados em runtime (so os models/*/scene.gltf extraidos)
-Get-ChildItem -Recurse -Force (Join-Path $assetsGame "assets\sketchfab") -Include "*.glb" -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+# sobras .glb diretas em assets\sketchfab (os modelos-base usam models\<slug>\scene.gltf em runtime);
+# ATENCAO: os .glb de assets\sketchfab\models\ (lote 2 + 15 carros nomeados) SAO usados em runtime — NAO apagar!
+Get-ChildItem -Force (Join-Path $assetsGame "assets\sketchfab") -Filter "*.glb" -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 
 Write-Host "[4/6] Compilando recursos e codigo..." -ForegroundColor Cyan
 $resDir = Join-Path $ScriptDir "app\src\main\res"

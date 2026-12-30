@@ -231,58 +231,102 @@ export function mapClick(e){
 
 // ---------------- CELULAR ----------------
 let phoneApp='home';
+let phoneTune=null; // veiculo selecionado no app Veiculos (preparacao)
+export function currentPhoneApp(){ return phoneApp; }
 export function phoneOpen(){ return !$('phone')?.classList.contains('hidden'); }
 export function openPhone(app='home'){ $('phone').classList.remove('hidden'); renderPhone(app); }
 export function closePhone(){ $('phone')?.classList.add('hidden'); }
 export function togglePhone(force){ if(force===true||(force===undefined&&!phoneOpen())) openPhone(phoneApp); else closePhone(); }
 
-const PHONE_APPS=[
-  {id:'banco',icon:'🏦',label:'Banco',color:'#00897b'},
-  {id:'contatos',icon:'👥',label:'Contatos',color:'#5e35b1'},
-  {id:'mensagens',icon:'💬',label:'Mensagens',color:'#fb8c00',badge:()=>APP?.state.s.messages.filter(m=>!m.read).length||0},
-  {id:'gps',icon:'🗺️',label:'GPS',color:'#1e88e5'},
-  {id:'empregos',icon:'💼',label:'Empregos',color:'#43a047'},
-  {id:'trabalho',icon:'🧾',label:'Trabalho',color:'#ef6c00',badge:()=>APP?.state.s.work?.offer?1:0},
-  {id:'pix',icon:'💸',label:'Pix',color:'#00bfa5'},
-  {id:'garagem',icon:'🚗',label:'Garagem',color:'#546e7a'},
-  {id:'veiculos',icon:'🏍️',label:'Veículos',color:'#fb8c00'},
-  {id:'imobiliaria',icon:'🏠',label:'Imóveis',color:'#8e24aa'},
-  {id:'delivery',icon:'🛵',label:'Delivery',color:'#43a047'},
-  {id:'taxiapp',icon:'🚕',label:'Táxi/App',color:'#fdd835'},
-  {id:'mecanico',icon:'🔧',label:'Mecânico',color:'#78909c'},
-  {id:'social',icon:'🌐',label:'Social',color:'#1e88e5'},
-  {id:'camera',icon:'📷',label:'Câmera',color:'#5e35b1'},
-  {id:'galeria',icon:'🖼️',label:'Galeria',color:'#00838f'},
-  {id:'ligacoes',icon:'📞',label:'Ligações',color:'#2e7d32'},
-  {id:'relogio',icon:'🕐',label:'Relógio',color:'#37474f'},
-  {id:'notificacoes',icon:'🔔',label:'Avisos',color:'#fb8c00',badge:()=>APP?.state.s.messages.filter(m=>!m.read).length||0},
-  {id:'missoes',icon:'🎯',label:'Missões',color:'#e53935'},
-  {id:'loja',icon:'🛍️',label:'Loja',color:'#8e24aa'},
-  {id:'multas',icon:'🧾',label:'Multas',color:'#fb8c00'},
-  {id:'emergencia',icon:'🚨',label:'Emergência',color:'#d32f2f'},
-  {id:'noticias',icon:'📰',label:'Notícias',color:'#00acc1'},
-  {id:'radio',icon:'📻',label:'Rádio',color:'#7cb342'},
-  {id:'config',icon:'⚙️',label:'Ajustes',color:'#546e7a'},
-];
-function phoneHeader(title){
-  return `<div class="ph-head"><button class="ph-back" data-act="phone-home">‹</button><span>${title}</span><span>${APP.state.clock()}</span></div>`;
+// Icones desenhados (SVG proprio, sem emoji) para a capa de cada app do celular.
+const PHONE_ICONS={
+  banco:'<path d="M3 9.5 12 4l9 5.5"/><path d="M5.2 10.5v6.6M9.8 10.5v6.6M14.2 10.5v6.6M18.8 10.5v6.6"/><path d="M3.2 19.6h17.6"/>',
+  contatos:'<circle cx="9" cy="8.2" r="3"/><path d="M3.6 19c.4-3 2.5-4.6 5.4-4.6s5 1.6 5.4 4.6"/><circle cx="17.2" cy="9.2" r="2.2"/><path d="M16.3 14.6c2.3-.2 3.9 1.2 4.3 3.5"/>',
+  mensagens:'<path d="M4 5.2h16v11H10.2L5.4 19.8v-3.6H4z"/><circle cx="8.3" cy="10.7" r=".95" fill="#fff" stroke="none"/><circle cx="12" cy="10.7" r=".95" fill="#fff" stroke="none"/><circle cx="15.7" cy="10.7" r=".95" fill="#fff" stroke="none"/>',
+  gps:'<path d="M12 21.2c4.3-4.6 6.6-8 6.6-11.2a6.6 6.6 0 0 0-13.2 0c0 3.2 2.3 6.6 6.6 11.2z"/><circle cx="12" cy="9.9" r="2.4"/>',
+  empregos:'<rect x="3" y="7.4" width="18" height="12.4" rx="2.2"/><path d="M8.6 7.4V5.7c0-.9.7-1.6 1.6-1.6h3.6c.9 0 1.6.7 1.6 1.6v1.7M3.3 12.6h17.4"/>',
+  trabalho:'<rect x="5" y="4.4" width="14" height="16.2" rx="2.2"/><rect x="8.8" y="2.8" width="6.4" height="3.2" rx="1" fill="#fff" stroke="none"/><path d="M8.4 12.2l2.4 2.4 4.8-5"/>',
+  pix:'<path d="M12 3 21 12l-9 9-9-9z"/><path d="M8.4 12l3.6-3.6 3.6 3.6-3.6 3.6z"/>',
+  garagem:'<path d="M3 11 12 3.8 21 11v9.2H3z"/><path d="M6.4 20.2v-6.7h11.2v6.7M6.4 16.6h11.2"/>',
+  veiculos:'<path d="M2.9 15.8v-2.3l1.9-1 1.4-3.4c.3-.7 1-1.2 1.8-1.2h5.3c.7 0 1.4.3 1.8.9l2.1 3 2.8.8c.8.2 1.3.9 1.3 1.7v1.5h-2.3"/><path d="M2.9 15.8h2.4M8.6 15.8h6.6M18.5 15.8h1.4"/><circle cx="7.1" cy="16.6" r="2"/><circle cx="17.1" cy="16.6" r="2"/><path d="M8.3 9.9h5.5l1.9 2.6H7.5z"/>',
+  imobiliaria:'<path d="M3 11.4 12 4l9 7.4"/><path d="M5.6 10.2V20h12.8v-9.8"/><path d="M10 20v-5.2h4V20"/>',
+  delivery:'<circle cx="5.6" cy="17.2" r="2.2"/><circle cx="18.4" cy="17.2" r="2.2"/><path d="M7.8 17.2h7.1l-2.1-6.2H9.5"/><path d="M12.8 11h3.2l2.4 3.9"/><rect x="12.8" y="4.8" width="5.6" height="4.6" rx=".9"/><path d="M3.8 13h2.9"/>',
+  taxiapp:'<rect x="8.2" y="2.6" width="7.6" height="3.2" rx=".9"/><path d="M3.4 16.2v-2.4l1.6-1 1.1-2.8c.3-.7.9-1.1 1.7-1.1h8.4c.7 0 1.4.4 1.7 1.1l1.1 2.8 1.6 1v2.4h-1.8M5.2 16.2h1.6M12 16.2h.1M17.2 16.2h1.8"/><circle cx="7.6" cy="17.2" r="1.9"/><circle cx="16.4" cy="17.2" r="1.9"/><path d="M6.8 12.4h10.4"/>',
+  mecanico:'<path d="M19.9 6.4a4.7 4.7 0 0 1-6.2 6L6.3 19.8a2 2 0 0 1-2.9-2.9l7.4-7.4a4.7 4.7 0 0 1 6-6.2l-2.8 2.8.5 2.6 2.6.5z"/>',
+  social:'<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.6 2.4 4 5.2 4 8.6s-1.4 6.2-4 8.6c-2.6-2.4-4-5.2-4-8.6s1.4-6.2 4-8.6z"/>',
+  camera:'<rect x="3" y="7" width="18" height="13" rx="2.4"/><path d="M8.4 7l1.5-2.5h4.2L15.6 7"/><circle cx="12" cy="13.3" r="3.4"/>',
+  galeria:'<rect x="3" y="4.5" width="18" height="15" rx="2.2"/><circle cx="8.4" cy="9.5" r="1.5"/><path d="M4 17.4l4.6-4.4 3.2 2.8 3.3-3.2 5 4.8"/>',
+  ligacoes:'<path d="M7.1 3.6 9.6 8 7.8 9.9c1 2.4 2.9 4.3 5.3 5.4l1.9-1.8 4.4 2.4-.4 2.4c-.2 1-1.1 1.7-2.1 1.6C10 19.2 4.8 13.9 4 6.1c-.1-1 .6-1.9 1.6-2.1z"/>',
+  relogio:'<circle cx="12" cy="12" r="8.6"/><path d="M12 7.2v5l3.3 2"/>',
+  notificacoes:'<path d="M6.2 16.5V11a5.8 5.8 0 0 1 11.6 0v5.5l1.6 2H4.6z"/><path d="M9.9 20.4a2.3 2.3 0 0 0 4.2 0M12 3.2v2"/>',
+  missoes:'<circle cx="12" cy="12" r="8.4"/><circle cx="12" cy="12" r="4.7"/><circle cx="12" cy="12" r="1.4" fill="#fff" stroke="none"/>',
+  loja:'<path d="M5.2 8h13.6l-1 12H6.2z"/><path d="M9 8V6.4a3 3 0 0 1 6 0V8"/>',
+  multas:'<path d="M6 3.4h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4z"/><path d="M9 8.4h6M9 11.8h6M9 15.2h4"/>',
+  emergencia:'<path d="M12 3.6 21.3 19.6H2.7z"/><path d="M12 9.2v4.7"/><circle cx="12" cy="16.7" r="1.05" fill="#fff" stroke="none"/>',
+  noticias:'<rect x="3.2" y="5" width="17.6" height="14" rx="1.8"/><rect x="6.2" y="8.2" width="5.4" height="4" rx=".6"/><path d="M6.2 14.8h11.6M6.2 17.2h8.2M14.2 8.4h3.8M14.2 11.2h3.8"/>',
+  radio:'<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M6.5 8l9.5-4.2"/><circle cx="8.5" cy="14" r="2.6"/><path d="M14.2 12.2h4M14.2 15h4M14.2 17.8h2.6"/>',
+  config:'<path d="M19.4 13.5c.1-.5.1-1 .1-1.5s0-1-.1-1.5l2-1.5-2-3.4-2.4 1a7.4 7.4 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.6a7.4 7.4 0 0 0-2.6 1.5l-2.4-1-2 3.4 2 1.5c-.1.5-.1 1-.1 1.5s0 1 .1 1.5l-2 1.5 2 3.4 2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.6h4l.4-2.6a7.4 7.4 0 0 0 2.6-1.5l2.4 1 2-3.4z"/><circle cx="12" cy="12" r="2.8"/>',
+};
+function phoneIcon(id){
+  return `<svg class="ph-svg" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PHONE_ICONS[id]||'<circle cx="12" cy="12" r="8"/>'}</svg>`;
 }
+const PHONE_APPS=[
+  {id:'banco',label:'Banco',color:'#00897b'},
+  {id:'contatos',label:'Contatos',color:'#5e35b1'},
+  {id:'mensagens',label:'Mensagens',color:'#fb8c00',badge:()=>APP?.state.s.messages.filter(m=>!m.read).length||0},
+  {id:'gps',label:'GPS',color:'#1e88e5'},
+  {id:'empregos',label:'Empregos',color:'#43a047'},
+  {id:'trabalho',label:'Trabalho',color:'#ef6c00',badge:()=>APP?.state.s.work?.offer?1:0},
+  {id:'pix',label:'Pix',color:'#00bfa5'},
+  {id:'garagem',label:'Garagem',color:'#546e7a'},
+  {id:'veiculos',label:'Veículos',color:'#e65100'},
+  {id:'imobiliaria',label:'Imóveis',color:'#8e24aa'},
+  {id:'delivery',label:'Delivery',color:'#2e7d32'},
+  {id:'taxiapp',label:'Táxi/App',color:'#f9a825'},
+  {id:'mecanico',label:'Mecânico',color:'#546e7a'},
+  {id:'social',label:'Social',color:'#1565c0'},
+  {id:'camera',label:'Câmera',color:'#5e35b1'},
+  {id:'galeria',label:'Galeria',color:'#00838f'},
+  {id:'ligacoes',label:'Ligações',color:'#2e7d32'},
+  {id:'relogio',label:'Relógio',color:'#37474f'},
+  {id:'notificacoes',label:'Avisos',color:'#fb8c00',badge:()=>APP?.state.s.messages.filter(m=>!m.read).length||0},
+  {id:'missoes',label:'Missões',color:'#c62828'},
+  {id:'loja',label:'Loja',color:'#8e24aa'},
+  {id:'multas',label:'Multas',color:'#ef6c00'},
+  {id:'emergencia',label:'Emergência',color:'#c62828'},
+  {id:'noticias',label:'Notícias',color:'#00838f'},
+  {id:'radio',label:'Rádio',color:'#558b2f'},
+  {id:'config',label:'Ajustes',color:'#455a64'},
+];
+// icones pequenos do status/widget (tambem desenhados, sem emoji)
+const ICO_SIGNAL='<svg class="ph-svgsm" viewBox="0 0 18 12" fill="#fff" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx=".6"/><rect x="5" y="5.5" width="3" height="6.5" rx=".6"/><rect x="10" y="3" width="3" height="9" rx=".6"/><rect x="15" y=".5" width="3" height="11.5" rx=".6" opacity=".45"/></svg>';
+function icoBattery(pct){
+  const w=Math.max(1,Math.min(18,Math.round(18*(pct/100))));
+  return `<svg class="ph-svgsm" viewBox="0 0 26 12" aria-hidden="true"><rect x="1" y="1" width="21" height="10" rx="2.4" fill="none" stroke="#cfd8dc" stroke-width="1.4"/><rect x="23" y="4" width="2" height="4" rx=".8" fill="#cfd8dc"/><rect x="3" y="3" width="${w}" height="6" rx="1" fill="#8bc34a"/></svg>`;
+}
+function phoneHeader(title, appId){
+  const a=PHONE_APPS.find(x=>x.id===appId);
+  const ico=a?`<span class="ph-headIco" style="background:${a.color}">${phoneIcon(a.id)}</span>`:'';
+  return `<div class="ph-head"><button class="ph-back" data-act="phone-home">‹</button>${ico}<span>${title}</span><span>${APP.state.clock()}</span></div>`;
+}
+const phRow=(title,sub,btn)=>`<div class="ph-item"><div><b>${title}</b>${sub?`<small>${sub}</small>`:''}</div>${btn||''}</div>`;
+const hexCol=c=>'#'+Number(c).toString(16).padStart(6,'0');
 export function renderPhone(appId){
   if(!APP) return; phoneApp=appId||'home';
   const body=$('phoneBody'); const s=APP.state.s;
   const WALLS={padrao:'', moto:'radial-gradient(circle at 50% 0%,#7a3c00,#101c30 70%)', policia:'linear-gradient(160deg,#0d2a5e,#5e0d16 85%)', praia:'linear-gradient(180deg,#0077b6,#90e0c8 70%,#e8d8a0)', noite:'radial-gradient(circle at 50% 0%,#311b92,#0a0a1f 75%)'};
   body.style.background = WALLS[s.settings.wallpaper]||'';
   const head=$('phoneStatus');
-  head.innerHTML=`<span>${APP.state.clock()} · Dia ${s.day}</span><span>📶 🔋 ${Math.round(s.energy)}%</span>`;
+  head.innerHTML=`<span>${APP.state.clock()} · Dia ${s.day}</span><span class="ph-statusIco">${ICO_SIGNAL}${icoBattery(s.energy)} ${Math.round(s.energy)}%</span>`;
   if(phoneApp==='home'){
     body.innerHTML=`<div class="ph-grid">${PHONE_APPS.map(a=>{
       const b=a.badge?a.badge():0;
-      return `<button class="ph-app" data-act="phone-open" data-arg="${a.id}"><span class="ph-ico" style="background:${a.color}">${a.icon}${b?`<i class="ph-badge">${b}</i>`:''}</span><span>${a.label}</span></button>`;
+      return `<button class="ph-app" data-act="phone-open" data-arg="${a.id}"><span class="ph-ico" style="background:${a.color}">${phoneIcon(a.id)}${b?`<i class="ph-badge">${b}</i>`:''}</span><span>${a.label}</span></button>`;
     }).join('')}</div>
-    <div class="ph-widget"><b>🚗 ${APP.player.inVehicle&&APP.playerVehicleEnt?APP.playerVehicleEnt.spec.name:'A pé'}</b> · ${fmtBRL(s.money)}<br><small>${APP.quest?APP.quest.objective:'Sem trabalho ativo — pegue um bico!'} </small></div>`;
+    <div class="ph-widget"><b><svg class="ph-svgsm" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#ffcc80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-4px">${PHONE_ICONS.veiculos}</svg> ${APP.player.inVehicle&&APP.playerVehicleEnt?APP.playerVehicleEnt.spec.name:'A pé'}</b> · ${fmtBRL(s.money)}<br><small>${APP.quest?APP.quest.objective:'Sem trabalho ativo — pegue um bico!'} </small></div>`;
     return;
   }
-  let html=phoneHeader(PHONE_APPS.find(a=>a.id===phoneApp)?.label||'App');
+  let html=phoneHeader(PHONE_APPS.find(a=>a.id===phoneApp)?.label||'App', phoneApp);
   if(phoneApp==='banco'){
     const debt=s.debt||0;
     html+=`<div class="ph-card"><h3>Banco Moto1</h3>
@@ -400,7 +444,47 @@ export function renderPhone(appId){
     html+=`<div class="ph-card"><h3>🚗 Minha garagem</h3>`+(list.length? list.map(e=>`<div class="ph-item"><div><b>${e.spec.name} (${e.plate})</b><small>⛽ ${e.fuel.toFixed(0)}L · 🔧 ${Math.round(e.damage)}% · 🛣️ ${Math.round(e.kmAccum||0).toLocaleString('pt-BR')} km · ${e===APP.playerVehicleEnt?'com você':'a '+Math.round(Math.hypot(e.mesh.position.x-APP.player.pos.x,e.mesh.position.z-APP.player.pos.z))+' m'}</small></div><div class="row wrap">${e===APP.playerVehicleEnt?'':`<button class="btn sm" data-act="vehicle-call" data-arg="${e.id}">📱 Chamar</button><button class="btn sm" data-act="gps-veh" data-arg="${e.id}">GPS</button>`}</div></div>`).join('') : '<p>Nenhum veículo ainda. Compre na concessionária ou pelo app Veículos.</p>')+`</div>`;
   }
   if(phoneApp==='veiculos'){
-    html+=`<div class="ph-card"><h3>🏍️ Loja de veículos</h3>`+Object.entries(VEHICLES).filter(([k,v])=>v.price>0).map(([k,v])=>`<div class="ph-item"><div><b>${v.name} — ${fmtBRL(v.price)}</b><small>${v.top} km/h · ${v.seats} lugares · ${v.desc}</small></div><div class="row wrap"><button class="btn sm primary" data-act="buy-vehicle" data-arg="${k}">Comprar</button><button class="btn sm" data-act="testdrive" data-arg="${k}">🧪</button>${v.sketchfab?`<button class="btn sm" data-act="view3d" data-arg="${k}">👀 3D</button>`:''}</div></div>`).join('')+`</div>`;
+    const list=APP.ownedEnts||[];
+    const upN={motor:'Motor',freio:'Freios',pneu:'Pneus/aderência'}, costs=[900,1800,3200];
+    html+=`<div class="ph-card"><h3>${phoneIcon('mecanico')} Preparar veículo</h3>`;
+    if(!list.length){
+      html+=`<p class="hint">Você ainda não tem veículo. Compre um na loja abaixo (ou ganhe um trabalhando) para preparar motor, freios, pneus, escapamento, suspensão, pintura, neon, rodas, adesivos e placa por aqui.</p>`;
+    } else {
+      const sel=list.find(e=>e.id===phoneTune)||list.find(e=>e===APP.playerVehicleEnt)||list[0];
+      phoneTune=sel.id;
+      const v=sel, vid=v.id;
+      html+=`<div class="ph-chips">${list.map(e=>`<button class="btn sm ${e===sel?'primary':''}" data-act="tune-select" data-arg="${e.id}">${e.spec.name}</button>`).join('')}</div>
+      <div class="ph-tuneVeh"><b>${v.spec.name}</b> · placa ${v.plate||'—'}${v===APP.playerVehicleEnt?' · <span class="ph-ok">com você</span>':''}<br>
+        <small>⛽ ${v.fuel.toFixed(0)}/${v.spec.tank}L · dano ${Math.round(v.damage)}% · óleo ${Math.round(v.oil??100)}% · freios ${Math.round(v.brakeWear??100)}% · pneu ${v.tireFlat?'<span class="warn">FURADO</span>':'ok'} · sujeira ${Math.round(v.dirt||0)}% · ${Math.round(v.kmAccum||0).toLocaleString('pt-BR')} km</small></div>`;
+      html+=`<div class="sect">Upgrades</div>`+['motor','freio','pneu'].map(k=>{
+        const lvl=v.upgrades?.[k]||0, p=lvl>=3?null:costs[lvl];
+        return phRow(`${upN[k]} nv.${lvl}/3`, lvl>=3?'nível máximo':`+${k==='motor'?'motor e aceleração':k==='freio'?'frenagem':'aderência'} · ${fmtBRL(p)}`, lvl>=3?'<span class="ph-ok">máx.</span>':`<button class="btn sm primary" data-act="upgrade" data-arg="${vid}|${k}">Melhorar</button>`);
+      }).join('');
+      html+=`<div class="sect">Peças</div>`
+        +phRow(`Escapamento nv.${v.exhaustLvl||0}/2`,'mais torque e ronco', (v.exhaustLvl||0)>=2?'<span class="ph-ok">máx.</span>':`<button class="btn sm" data-act="part-exhaust" data-arg="${vid}">${fmtBRL([700,1400][v.exhaustLvl||0])}</button>`)
+        +phRow(`Suspensão nv.${v.suspLvl||0}/2`,'mais aderência nas curvas', (v.suspLvl||0)>=2?'<span class="ph-ok">máx.</span>':`<button class="btn sm" data-act="part-susp" data-arg="${vid}">${fmtBRL([800,1600][v.suspLvl||0])}</button>`);
+      const repCost=Math.max(120,Math.round(v.damage*16));
+      const repOk=v.damage>=1||v.tireFlat||(v.oil??100)<=95||(v.brakeWear??100)<=95;
+      html+=`<div class="sect">Manutenção</div>`
+        +phRow('Reparo completo', repOk?`${fmtBRL(repCost)} · dano, óleo, freios e pneu`:'veículo inteiro', `<button class="btn sm ${repOk?'primary':''}" data-act="repair" data-arg="${vid}" ${repOk?'':'disabled'}>${repOk?'Reparar':'ok'}</button>`)
+        +phRow('Troca de óleo','R$ 150', `<button class="btn sm" data-act="oil-change" data-arg="${vid}" ${(v.oil??100)>95?'disabled':''}>${(v.oil??100)>95?'ok':'Trocar'}</button>`)
+        +phRow('Pneu novo','R$ 220 · troca pneu furado', `<button class="btn sm" data-act="tire-fix" data-arg="${vid}" ${v.tireFlat?'':'disabled'}>${v.tireFlat?'Trocar':'ok'}</button>`)
+        +phRow('Lavar', `R$ 40 · sujeira ${Math.round(v.dirt||0)}%`, `<button class="btn sm" data-act="wash" data-arg="${vid}" ${(v.dirt||0)<5?'disabled':''}>Lavar</button>`);
+      html+=`<div class="sect">Estética</div>
+        <p class="ph-sub">Pintura · ${fmtBRL(250)} <span class="swatch" style="background:${hexCol(v.color)}"></span>atual</p>
+        <div class="row wrap ph-sw">${[0xd23b2e,0x1565c0,0x2e7d32,0xffc107,0x212121,0xffffff,0x6a1b9a,0xef6c00,0x00838f,0xec407a].map(c=>`<button class="btn sm" data-act="paint" data-arg="${vid}|${c}"><span class="swatch" style="background:${hexCol(c)}"></span></button>`).join('')}</div>
+        <p class="ph-sub">Neon underglow · ${v.neon?fmtBRL(150):fmtBRL(600)}${v.neon?' · ligado':''}</p>
+        <div class="row wrap ph-sw">${[0xff1744,0x2979ff,0x00e676,0xd500f9,0xffc400].map(c=>`<button class="btn sm" data-act="neon-set" data-arg="${vid}|${c}"><span class="swatch" style="background:${hexCol(c)}"></span></button>`).join('')}${v.neon?`<button class="btn sm danger" data-act="neon-off" data-arg="${vid}">Desligar</button>`:''}</div>
+        <p class="ph-sub">Cor das rodas · ${fmtBRL(200)}</p>
+        <div class="row wrap ph-sw">${[0x212121,0xd7dde3,0xffc107,0xc62828,0x1565c0].map(c=>`<button class="btn sm" data-act="rim-color" data-arg="${vid}|${c}"><span class="swatch" style="background:${hexCol(c)}"></span></button>`).join('')}</div>
+        ${phRow('Adesivos',`estilo atual: ${['sem adesivos','faixas amarelas','chamas'][v.decal||0]}`, `<button class="btn sm" data-act="decal-cycle" data-arg="${vid}">${(v.decal||0)?'Trocar':'R$ 300'}</button>`)}
+        <p class="ph-sub">Placa personalizada · ${fmtBRL(100)} · máx. 7 letras/números</p>
+        <div class="row wrap"><input class="ph-input" id="plateInputPhone" maxlength="7" value="${v.plate||''}" placeholder="MTO1001"><button class="btn sm primary" data-act="plate-set" data-arg="${vid}">Instalar</button></div>
+        <p class="hint">Cores de pintura/rodas aparecem nos modelos procedurais; neon, adesivos e placa valem para todos.</p>`;
+    }
+    html+=`</div>`;
+    const store=Object.entries(VEHICLES).filter(([k,v])=>v.price>0);
+    html+=`<details class="ph-card ph-details"><summary>Loja de veículos (${store.length})</summary>`+store.map(([k,v])=>`<div class="ph-item"><div><b>${v.name} — ${fmtBRL(v.price)}</b><small>${v.top} km/h · ${v.seats} lugares · ${v.desc}</small></div><div class="row wrap"><button class="btn sm primary" data-act="buy-vehicle" data-arg="${k}">Comprar</button><button class="btn sm" data-act="testdrive" data-arg="${k}">🧪</button>${v.sketchfab?`<button class="btn sm" data-act="view3d" data-arg="${k}">👀 3D</button>`:''}</div></div>`).join('')+`</details>`;
   }
   if(phoneApp==='imobiliaria'){
     html+=`<div class="ph-card"><h3>🏠 Imobiliária Moto1</h3>`+PROPERTIES.map(p=>{ const own=s.ownedHouses[p.id], rent=s.rentedHouses[p.id];
@@ -458,6 +542,7 @@ export function renderPhone(appId){
       <label>Papel de parede do celular <select data-set="wallpaper"><option ${s.settings.wallpaper==='padrao'?'selected':''} value="padrao">Padrão</option><option ${s.settings.wallpaper==='moto'?'selected':''} value="moto">🏍️ Moto (laranja)</option><option ${s.settings.wallpaper==='policia'?'selected':''} value="policia">🚔 Polícia</option><option ${s.settings.wallpaper==='praia'?'selected':''} value="praia">🏖️ Praia</option><option ${s.settings.wallpaper==='noite'?'selected':''} value="noite">🌙 Noite</option></select></label>
       <label>Clima <select data-set="weather"><option value="auto">Automático</option><option ${s.weather==='sol'?'selected':''} value="sol">Ensolarado</option><option ${s.weather==='nublado'?'selected':''} value="nublado">Nublado</option><option ${s.weather==='chuva'?'selected':''} value="chuva">Chuva</option><option ${s.weather==='tempestade'?'selected':''} value="tempestade">Tempestade</option></select></label>
       <button class="btn primary block" data-act="save-now">💾 Salvar agora</button>
+      <button class="btn block" data-act="credits-open">🏆 Créditos dos modelos 3D</button>
       <button class="btn block" data-act="help-open">🎮 Controles</button>
       <button class="btn danger block" data-act="reset-save">🗑️ Apagar salvamento e recomeçar</button>
       <p class="hint">Salvamento automático a cada 15s e ao fechar menus importantes.</p></div>`;
@@ -483,8 +568,10 @@ export function initUI(app){
     APP.audio?.click();
     if(act==='phone-open'){ renderPhone(arg); return; }
     if(act==='phone-home'){ renderPhone('home'); return; }
+    if(act==='tune-select'){ phoneTune=arg; renderPhone('veiculos'); return; }
+    if(act==='tune-go'){ phoneTune=arg; renderPhone('veiculos'); return; }
     APP.onUIAction?.(act, arg, el);
-    if(['bank-deposit','bank-withdraw','bank-loan','bank-payloan','fines-pay','job-start','story-start','race-start','quest-cancel','gps-set','gps-clear','radio-set','radio-toggle','emerg-police','emerg-samu','emerg-mechanic','emerg-fuel','contact-call','house-goto','house-info','save-now'].includes(act)){
+    if(['bank-deposit','bank-withdraw','bank-loan','bank-payloan','fines-pay','job-start','story-start','race-start','quest-cancel','gps-set','gps-clear','radio-set','radio-toggle','emerg-police','emerg-samu','emerg-mechanic','emerg-fuel','contact-call','house-goto','house-info','save-now','buy-vehicle','buy-financed','buy-used','testdrive','view3d','sell-vehicle'].includes(act)){
       setTimeout(()=>{ if(phoneOpen()) renderPhone(phoneApp); },50);
     }
   });

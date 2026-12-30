@@ -1,0 +1,11 @@
+Model Information:
+* title:	Summer Scooter
+* source:	https://sketchfab.com/3d-models/summer-scooter-19a62f2cd913458d96fd0d61c92abc2b
+* author:	steryo (https://sketchfab.com/steryo)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Summer Scooter" (https://sketchfab.com/3d-models/summer-scooter-19a62f2cd913458d96fd0d61c92abc2b) by steryo (https://sketchfab.com/steryo) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

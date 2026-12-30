@@ -1,0 +1,155 @@
+{
+ "nota": "15 carros com nome real pedidos pelo dono (30/dez/2026). CC Attribution no Sketchfab. Download: node sketchfab-baixar.mjs lote sketchfab-lista-carros15.json",
+ "modelos": [
+  {
+   "chave": "gol_g4",
+   "slug": "carro-cc47a6",
+   "uid": "cc47a6a1c2da485bba7c061ab0d5a5c7",
+   "name": "2008 Volkswagen Gol G4 Trend",
+   "author": "Tr.Nicolas",
+   "license": "CC Attribution",
+   "faces": 293409,
+   "viewerUrl": "https://sketchfab.com/3d-models/2008-volkswagen-gol-g4-trend-cc47a6a1c2da485bba7c061ab0d5a5c7"
+  },
+  {
+   "chave": "golf_gti_mk7",
+   "slug": "carro-134f92",
+   "uid": "134f9228687d4a919dcd2edb302acb80",
+   "name": "2016_volkswagen_golf_gti_clubsport_mk7",
+   "author": "tangwang920",
+   "license": "CC Attribution",
+   "faces": 95364,
+   "viewerUrl": "https://sketchfab.com/3d-models/2016-volkswagen-golf-gti-clubsport-mk7-134f9228687d4a919dcd2edb302acb80"
+  },
+  {
+   "chave": "civic_g10",
+   "slug": "carro-0bbe83",
+   "uid": "0bbe83b58a204d3e9903f445535dd6ca",
+   "name": "honda civic low poly",
+   "author": "klebermanto2016",
+   "license": "CC Attribution",
+   "faces": 62668,
+   "viewerUrl": "https://sketchfab.com/3d-models/honda-civic-low-poly-0bbe83b58a204d3e9903f445535dd6ca"
+  },
+  {
+   "chave": "corolla_gr",
+   "slug": "carro-204283",
+   "uid": "204283fa663d4ccea7f3bdfd1ba6680e",
+   "name": "2023 Toyota GR Corolla",
+   "author": "srineshchethiya",
+   "license": "CC Attribution",
+   "faces": 482476,
+   "viewerUrl": "https://sketchfab.com/3d-models/2023-toyota-gr-corolla-204283fa663d4ccea7f3bdfd1ba6680e"
+  },
+  {
+   "chave": "opala_ss",
+   "slug": "carro-bd3475",
+   "uid": "bd347573cb694afbb15f4b19c8044dbf",
+   "name": "Chevrolet Opala SS Cupe Laranja",
+   "author": "walteraraujo",
+   "license": "CC Attribution",
+   "faces": 20418,
+   "viewerUrl": "https://sketchfab.com/3d-models/chevrolet-opala-ss-cupe-laranja-bd347573cb694afbb15f4b19c8044dbf"
+  },
+  {
+   "chave": "camaro_ss",
+   "slug": "carro-52a8e8",
+   "uid": "52a8e833445142eebd6e0cae8b72cfc6",
+   "name": "Chevrolet Camaro SS 2016",
+   "author": "David_Holiday",
+   "license": "CC Attribution",
+   "faces": 111653,
+   "viewerUrl": "https://sketchfab.com/3d-models/chevrolet-camaro-ss-2016-52a8e833445142eebd6e0cae8b72cfc6"
+  },
+  {
+   "chave": "bmw_m3_comp",
+   "slug": "carro-a9027a",
+   "uid": "a9027a26b7ee4da4b564d939b6c27559",
+   "name": "2021 BMW M3 Competition (G80)",
+   "author": "supercarmodels",
+   "license": "CC Attribution",
+   "faces": 415715,
+   "viewerUrl": "https://sketchfab.com/3d-models/2021-bmw-m3-competition-g80-a9027a26b7ee4da4b564d939b6c27559"
+  },
+  {
+   "chave": "skyline_r34",
+   "slug": "carro-ff8fb2",
+   "uid": "ff8fb2251dfa4bb9979e7022c5a6666c",
+   "name": "Nissan Skyline R34 GT-R",
+   "author": "Lexyc16",
+   "license": "CC Attribution",
+   "faces": 62484,
+   "viewerUrl": "https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c"
+  },
+  {
+   "chave": "aventador_svj",
+   "slug": "carro-784e46",
+   "uid": "784e4656aca649cca55d6b18740a19b2",
+   "name": "Lamborghini Aventador SVJ SDC ( FREE )",
+   "author": "Lambo_SC04",
+   "license": "CC Attribution",
+   "faces": 508324,
+   "viewerUrl": "https://sketchfab.com/3d-models/lamborghini-aventador-svj-sdc-free-784e4656aca649cca55d6b18740a19b2"
+  },
+  {
+   "chave": "porsche_gt3rs",
+   "slug": "carro-c08b31",
+   "uid": "c08b312e73754d0db8ab1e266eca8a28",
+   "name": "Porsche 911 GT3 RS (991.1) '16",
+   "author": "Car2022",
+   "license": "CC Attribution",
+   "faces": 33614,
+   "viewerUrl": "https://sketchfab.com/3d-models/porsche-911-gt3-rs-9911-16-c08b312e73754d0db8ab1e266eca8a28"
+  },
+  {
+   "chave": "uno_mille",
+   "slug": "carro-cf685e",
+   "uid": "cf685e42e7b54f348f6d5c145f1175dc",
+   "name": "Fiat Uno 2001",
+   "author": "B.M.A",
+   "license": "CC Attribution",
+   "faces": 110212,
+   "viewerUrl": "https://sketchfab.com/3d-models/fiat-uno-2001-cf685e42e7b54f348f6d5c145f1175dc"
+  },
+  {
+   "chave": "celta",
+   "slug": "carro-e6ed28",
+   "uid": "e6ed28ade18247b6957010933ce518e0",
+   "name": "low poly celta",
+   "author": "kallaty459",
+   "license": "CC Attribution",
+   "faces": 7484,
+   "viewerUrl": "https://sketchfab.com/3d-models/low-poly-celta-e6ed28ade18247b6957010933ce518e0"
+  },
+  {
+   "chave": "jetta_gli",
+   "slug": "carro-b79352",
+   "uid": "b79352fc87aa4308b701d5c333d9a41f",
+   "name": "Photoscanned Volkswagen Jetta GLI",
+   "author": "spiiiiicy",
+   "license": "CC Attribution",
+   "faces": 78790,
+   "viewerUrl": "https://sketchfab.com/3d-models/photoscanned-volkswagen-jetta-gli-b79352fc87aa4308b701d5c333d9a41f"
+  },
+  {
+   "chave": "mustang_gt",
+   "slug": "carro-0382a2",
+   "uid": "0382a22e782c4a9e8c0dc0f0dc587103",
+   "name": "2015 Ford Mustang GT (S550)",
+   "author": "Car2022",
+   "license": "CC Attribution",
+   "faces": 85435,
+   "viewerUrl": "https://sketchfab.com/3d-models/2015-ford-mustang-gt-s550-0382a22e782c4a9e8c0dc0f0dc587103"
+  },
+  {
+   "chave": "supra_mk5",
+   "slug": "carro-38704e",
+   "uid": "38704eb74b8a419da91e4bfb50a50e04",
+   "name": "Toyota GR Supra 2020",
+   "author": "ItsDiyor",
+   "license": "CC Attribution",
+   "faces": 193476,
+   "viewerUrl": "https://sketchfab.com/3d-models/toyota-gr-supra-2020-38704eb74b8a419da91e4bfb50a50e04"
+  }
+ ]
+}

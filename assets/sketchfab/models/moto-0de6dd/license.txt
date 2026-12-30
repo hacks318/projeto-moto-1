@@ -1,0 +1,11 @@
+Model Information:
+* title:	Old Motorbike
+* source:	https://sketchfab.com/3d-models/old-motorbike-0de6ddeac5b544f0b0890ecdb8bcfa8a
+* author:	harway (https://sketchfab.com/harway)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Old Motorbike" (https://sketchfab.com/3d-models/old-motorbike-0de6ddeac5b544f0b0890ecdb8bcfa8a) by harway (https://sketchfab.com/harway) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

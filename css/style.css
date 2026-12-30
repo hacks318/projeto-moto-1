@@ -104,6 +104,24 @@ body.photo-mode #photoBtn{display:block!important}
 .ph-app{background:none;border:none;color:#eef3f8;font-size:11.5px;display:flex;flex-direction:column;align-items:center;gap:5px}
 .ph-ico{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:25px;position:relative;box-shadow:0 4px 12px rgba(0,0,0,.45)}
 .ph-app:hover .ph-ico{transform:scale(1.07)}
+.ph-ico{font-size:0}
+.ph-svg{width:30px;height:30px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+.ph-svgsm{height:12px;width:auto;display:inline-block;vertical-align:-1px}
+.ph-statusIco{display:inline-flex;align-items:center;gap:5px}
+.ph-headIco{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.ph-headIco .ph-svg{width:17px;height:17px}
+.ph-chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
+.ph-chips .btn{white-space:nowrap;flex:none}
+.ph-tuneVeh{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;margin:4px 0 8px}
+.ph-tuneVeh small{color:#9db4cc;display:block;margin-top:3px;line-height:1.45}
+.ph-sub{margin:10px 0 5px;font-size:13px;color:#cfd8dc}
+.ph-sw{gap:6px;margin-bottom:4px}
+.ph-sw .btn{padding:4px 6px}
+.ph-ok{color:#69f0ae;font-weight:700}
+.ph-card .ph-item{padding:8px 10px;margin:6px 0}
+.ph-input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;background:#22344d;color:#fff;border:1px solid #3d5a80;text-transform:uppercase;font-weight:700;letter-spacing:1px}
+.ph-details summary{cursor:pointer;font-weight:800;font-size:15px;color:#ffb74d;padding:2px 0}
+.ph-details[open] summary{margin-bottom:8px}
 .ph-badge{position:absolute;top:-6px;right:-6px;background:#e53935;color:#fff;font-size:11px;min-width:19px;height:19px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800}
 .ph-widget{background:rgba(255,255,255,.1);border-radius:16px;padding:13px 15px;margin-top:8px;font-size:14px;line-height:1.45}
 .ph-head{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;padding:6px 0 12px;position:sticky;top:0;background:rgba(16,28,48,.96);z-index:2}

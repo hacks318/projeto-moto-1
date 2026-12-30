@@ -18,6 +18,16 @@ export const GLB_VEHICLES = {
   carro_esporte: {url:'assets/sketchfab/models/carro-898e9b/scene.gltf', rotY:0},
   superesportivo:{url:'assets/sketchfab/models/carro-be624b/scene.gltf', rotY:0},
   moto_harley:   {url:'assets/sketchfab/models/moto-3e6f9b/scene.gltf', rotY:0},
+  // Fase 2 lote 1 (CC BY — CREDITOS.md): rotY inicial 0, ajustado apos auditoria visual (tests/test-fase2.mjs)
+  carro_enferrujado:{url:'assets/sketchfab/models/carro-4aee79/scene.gltf', rotY:0},
+  hatch_usado:   {url:'assets/sketchfab/models/carro-eae11a/scene.gltf', rotY:Math.PI}, // auditoria visual: frente p/ tras (test-fase2)
+  sedan_antigo:  {url:'assets/sketchfab/models/carro-90bbca/scene.gltf', rotY:-Math.PI/2}, // auditoria visual: de lado (test-fase2)
+  perua:         {url:'assets/sketchfab/models/carro-191da0/scene.gltf', rotY:0},
+  mobilete:      {url:'assets/sketchfab/models/moto-a6281b/scene.gltf', rotY:0},
+  cinquentinha:  {url:'assets/sketchfab/models/moto-19a62f/scene.gltf', rotY:-Math.PI/2}, // auditoria: de lado, frente p/ esquerda
+  moto_enferrujada:{url:'assets/sketchfab/models/moto-0de6dd/scene.gltf', rotY:0},
+  scooter110:    {url:'assets/sketchfab/models/moto-a7854d/scene.gltf', rotY:Math.PI}, // auditoria +Z: frente local em -Z (estava de lado com -PI/2)
+  street110:     {url:'assets/sketchfab/models/moto-6c576c/scene.gltf', rotY:0},
   moto_classica: {url:'assets/sketchfab/models/moto-a5b06b/scene.gltf', rotY:0},
   carro_coupe:   {url:'assets/sketchfab/models/carro-6fb6be/scene.gltf', rotY:0},
   carro_muscle:  {url:'assets/sketchfab/models/carro-ff104a/scene.gltf', rotY:0},
@@ -29,6 +39,50 @@ export const GLB_VEHICLES = {
   moto_esportiva:{url:'assets/sketchfab/models/moto-real-23a81c/scene.gltf', rotY:0},
   superesportivo:{url:'assets/sketchfab/models/carro-real-03af3f/scene.gltf', rotY:Math.PI, axis:'z'},
   carro_sedan:   {url:'assets/sketchfab/models/carro-real-08f7bb/scene.gltf', rotY:Math.PI/2},
+  // Fase 2 lote 2 (CC BY — CREDITOS.md): 16 carros (GLB) + 5 motos (4 GLB + 1 glTF). rotY auditado em tests/audit-modelos.mjs (vista +Z = frente).
+  // Sem GLB de proposito (usam o modelo procedural): sedan_esportivo (deitado), trail250 (fileira de 5 motos),
+  // esportiva300 (diorama com base), cafe_racer (diorama com poste/placa).
+  furgao_velho:  {url:'assets/sketchfab/models/carro-bb4ojb.glb', rotY:0},
+  picape_velha:  {url:'assets/sketchfab/models/carro-813647.glb', rotY:0},
+  hatch_novo:    {url:'assets/sketchfab/models/carro-d7ac46.glb', rotY:0},
+  sedan_compacto:{url:'assets/sketchfab/models/carro-aeb269.glb', rotY:0},
+  picape_pequena:{url:'assets/sketchfab/models/carro-fcd136.glb', rotY:Math.PI}, // auditoria +Z: mostrava a carroceria (traseira)
+  hatch_medio:   {url:'assets/sketchfab/models/carro-1f216b.glb', rotY:Math.PI/2}, // auditoria +Z: frente correta (com -PI/2 mostrava a traseira)
+  sedan_medio:   {url:'assets/sketchfab/models/carro-c14f27.glb', rotY:Math.PI}, // auditoria +Z: mostrava a traseira
+  suv_compacto:  {url:'assets/sketchfab/models/carro-b919f6.glb', rotY:0},
+  picape_dupla:  {url:'assets/sketchfab/models/carro-522759.glb', rotY:Math.PI/2},
+  jipe4x4:       {url:'assets/sketchfab/models/carro-935856.glb', rotY:0},
+  coupe:         {url:'assets/sketchfab/models/carro-cfaabd.glb', rotY:Math.PI/2},
+  muscle_classico:{url:'assets/sketchfab/models/carro-13f1df.glb', rotY:0}, // auditoria +Z: frente ok (grade preta + faróis)
+  suv_luxo:      {url:'assets/sketchfab/models/carro-8b7d44.glb', rotY:0},
+  sedan_luxo:    {url:'assets/sketchfab/models/carro-1968c0.glb', rotY:0},
+  conversivel:   {url:'assets/sketchfab/models/carro-f19afa.glb', rotY:-Math.PI/2}, // auditoria +Z: de lado, frente em +X
+  muscle_moderno:{url:'assets/sketchfab/models/carro-e7c55a.glb', rotY:0},
+  super_v8:      {url:'assets/sketchfab/models/carro-6a0095.glb', rotY:0},
+  super_v12:     {url:'assets/sketchfab/models/carro-525bb5.glb', rotY:0},
+  hipercarro:    {url:'assets/sketchfab/models/carro-98a055.glb', rotY:Math.PI/2},
+  street125:     {url:'assets/sketchfab/models/moto-a2dea2.glb', rotY:Math.PI/2}, // auditoria +Z: de lado, frente em -X
+  scooter160:    {url:'assets/sketchfab/models/moto-400815.glb', rotY:0},
+  trail150:      {url:'assets/sketchfab/models/moto-afc836.glb', rotY:Math.PI/2},
+  motocross:     {url:'assets/sketchfab/models/moto-5bb654.glb', rotY:0},
+  touring:       {url:'assets/sketchfab/models/moto-89c0e5.glb', rotY:0},
+  superbike_corrida:{url:'assets/sketchfab/models/moto-fc7dc7/scene.gltf', rotY:-Math.PI/2}, // auditoria +Z: de lado, frente em +X
+  // Fase 2 — 15 carros com nome real (CC BY — CREDITOS.md). rotY ajustado pela auditoria visual (tests/audit-modelos.mjs)
+  gol_g4:         {url:'assets/sketchfab/models/carro-cc47a6.glb', rotY:Math.PI}, // auditoria +Z: mostrava a traseira
+  golf_gti_mk7:   {url:'assets/sketchfab/models/carro-134f92.glb', rotY:0},
+  civic_g10:      {url:'assets/sketchfab/models/carro-0bbe83.glb', rotY:0},
+  corolla_gr:     {url:'assets/sketchfab/models/carro-204283.glb', rotY:Math.PI/2}, // auditoria: comprimento no eixo X (traseira em +X)
+  opala_ss:       {url:'assets/sketchfab/models/carro-bd3475.glb', rotY:Math.PI/2}, // auditoria: comprimento no eixo X (traseira em +X)
+  camaro_ss:      {url:'assets/sketchfab/models/carro-52a8e8.glb', rotY:0},
+  bmw_m3_comp:    {url:'assets/sketchfab/models/carro-a9027a.glb', rotY:Math.PI}, // auditoria +Z: mostrava a traseira
+  skyline_r34:    {url:'assets/sketchfab/models/carro-ff8fb2.glb', rotY:0},
+  aventador_svj:  {url:'assets/sketchfab/models/carro-784e46.glb', rotY:0},
+  porsche_gt3rs:  {url:'assets/sketchfab/models/carro-c08b31.glb', rotY:0},
+  uno_mille:      {url:'assets/sketchfab/models/carro-cf685e.glb', rotY:0}, // auditoria +Z: frente ok (faróis âmbar + grade)
+  celta:          {url:'assets/sketchfab/models/carro-e6ed28.glb', rotY:0},
+  jetta_gli:      {url:'assets/sketchfab/models/carro-b79352.glb', rotY:Math.PI/2}, // auditoria: comprimento no eixo X (traseira em +X)
+  mustang_gt:     {url:'assets/sketchfab/models/carro-0382a2.glb', rotY:0},
+  supra_mk5:      {url:'assets/sketchfab/models/carro-38704e.glb', rotY:0},
 };
 const gltfLoader = new GLTFLoader();
 const glbCache = new Map();
@@ -86,7 +140,7 @@ function wheel(r, w){
 
 export function makeVehicleMesh(key, color){
   const g = new THREE.Group(); const wheels=[];
-  const isMoto = key.startsWith('moto')||key==='scooter';
+  const isMoto = key.startsWith('moto')||key==='scooter'||['mobilete','cinquentinha','scooter110','street110','scooter160','street125','trail150','trail250','motocross','esportiva300','cafe_racer','touring','superbike_corrida'].includes(key);
   const paint = mat(key==='taxi'?0xffc107:color,{r:0.3,m:0.65});
   const darkGlass = mat(0x10202e,{r:0.12,m:0.8});
   const chrome = mat(0xd7dde3,{r:0.15,m:0.9});

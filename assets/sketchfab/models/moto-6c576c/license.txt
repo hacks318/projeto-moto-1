@@ -1,0 +1,11 @@
+Model Information:
+* title:	Mid-poly street motorcycle
+* source:	https://sketchfab.com/3d-models/mid-poly-street-motorcycle-6c576c901a094b0d83e490a10c7b8021
+* author:	Tony Cheuk (https://sketchfab.com/tonycheuk)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Mid-poly street motorcycle" (https://sketchfab.com/3d-models/mid-poly-street-motorcycle-6c576c901a094b0d83e490a10c7b8021) by Tony Cheuk (https://sketchfab.com/tonycheuk) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
